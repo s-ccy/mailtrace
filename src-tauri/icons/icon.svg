@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>MailTrace</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12406a"/>
+      <stop offset="1" stop-color="#0e6e8c"/>
+    </linearGradient>
+    <clipPath id="env"><rect x="154.01" y="231.83" width="560.33" height="389.12" rx="46.69"/></clipPath>
+  </defs>
+  <rect x="40.96" y="40.96" width="942.08" height="942.08" rx="225.28" fill="url(#bg)"/>
+  <rect x="154.01" y="231.83" width="560.33" height="389.12" rx="46.69" fill="#f1f5f9"/>
+  <g clip-path="url(#env)">
+    <polyline points="169.57,255.18 434.18,449.74 698.78,255.18" fill="none" stroke="#0b2a44" stroke-width="43.58" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="636.52" cy="605.39" r="182.89" fill="#0b2a44"/>
+  </g>
+  <line x1="753.25" y1="722.12" x2="862.21" y2="831.08" stroke="#f59e0b" stroke-width="70.04" stroke-linecap="round"/>
+  <circle cx="636.52" cy="605.39" r="140.08" fill="#0b2a44" stroke="#f59e0b" stroke-width="46.69"/>
+  <polyline points="558.69,636.52 620.95,566.48 698.78,620.95" fill="none" stroke="#ffffff" stroke-width="24.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="558.69" cy="636.52" r="23.35" fill="#ffffff"/>
+  <circle cx="620.95" cy="566.48" r="23.35" fill="#ffffff"/>
+  <circle cx="698.78" cy="620.95" r="23.35" fill="#ffffff"/>
+</svg>

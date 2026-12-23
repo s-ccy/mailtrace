@@ -1,0 +1,257 @@
+import type { Chapter } from '../../types'
+
+const chapter: Chapter = {
+  id: 'foundations-ch05',
+  pathId: 'foundations',
+  number: 5,
+  title: 'DNS Fundamentals',
+  summary: 'How the Domain Name System turns names into addresses and other data, the records email depends on (MX, TXT for SPF, DKIM and DMARC, PTR), and DNS security and privacy.',
+  audience: 'Beginners and aspiring cybersecurity learners familiar with IP addresses and ports (Chapter 4).',
+  difficulty: 'intermediate',
+  estimatedMinutes: 30,
+  introduction: [
+    'The **Domain Name System (DNS)** is the internet’s distributed directory. It lets people use memorable names such as `contoso.example` while computers use numeric addresses. But DNS stores much more than addresses: it tells mail servers where to deliver a domain’s mail, and it publishes the policies and keys that email authentication depends on.',
+    'For an email investigator, DNS is unavoidable. Checking SPF means fetching a domain’s SPF record. Verifying a DKIM signature means fetching a public key from DNS. Evaluating DMARC means finding the domain’s DMARC policy. Judging whether a link is suspicious often starts with understanding the structure of its domain name.',
+    'This chapter explains the DNS hierarchy, how a lookup is resolved and cached, the record types that matter for email, and the security and privacy considerations of DNS itself — including why MailTrace only performs DNS lookups when you explicitly ask it to.',
+  ],
+  objectives: [
+    'Describe the hierarchical structure of domain names, from the root to subdomains.',
+    'Explain how a stub resolver, a recursive resolver and authoritative servers cooperate to answer a query, and the role of caching and TTL.',
+    'Identify A, AAAA, CNAME, MX, TXT, NS, SOA and PTR records and what each is used for.',
+    'Locate the DNS records used by SPF, DKIM and DMARC and explain what each provides.',
+    'Explain reverse DNS and forward-confirmed reverse DNS and their limits as evidence.',
+    'Describe DNS security (DNSSEC) and privacy (DNS over HTTPS) at a high level.',
+  ],
+  prerequisites: [
+    'Chapter 3: Networking Fundamentals.',
+    'Chapter 4: IP Addressing and Ports.',
+  ],
+  sections: [
+    {
+      id: 'names-and-hierarchy',
+      title: 'Domain names and the DNS hierarchy',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'A domain name is a sequence of **labels** separated by dots, read from right to left from most general to most specific. In `mail.contoso.example`, `example` is the **top-level domain (TLD)**, `contoso.example` is a domain registered beneath it, and `mail` is a **subdomain** (here naming a host). Above the TLDs sits the **root**, written as an empty label and sometimes shown as a trailing dot: `mail.contoso.example.`' },
+        { type: 'paragraph', text: 'Responsibility is **delegated** down the tree. The root zone delegates each TLD to its operator; the TLD operator delegates `contoso.example` to name servers chosen by the domain’s owner; the owner can then create any subdomains they like. Each delegated portion is a **zone**, served by **authoritative name servers** that hold the definitive data for it.' },
+        { type: 'paragraph', text: 'RFC 1035 sets limits that are useful to remember: each label is at most 63 octets, and a full name at most 255 octets. Labels are compared case-insensitively, so `Contoso.Example` and `contoso.example` are the same name.' },
+        { type: 'callout', tone: 'info', title: 'Reserved names used in this course', text: 'RFC 2606 and RFC 6761 reserve names such as `.example`, `.test`, `.invalid` and `example.com`/`.net`/`.org` for documentation and testing. That is why all MailTrace examples use them: they cannot belong to a real organisation.' },
+        { type: 'callout', tone: 'warning', title: 'Read domains right to left', text: 'Attackers exploit left-to-right reading. In `northwind-bank.example.account-verify.example`, the registered domain is `account-verify.example`; `northwind-bank.example` is merely a subdomain label chosen by whoever controls `account-verify.example`.' },
+      ],
+    },
+    {
+      id: 'resolution',
+      title: 'How a DNS lookup is resolved',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'Three kinds of component cooperate to answer a query:' },
+        { type: 'list', items: [
+          '**Stub resolver**: a small client built into the operating system or application. It asks a single question and expects a complete answer.',
+          '**Recursive resolver**: a server (run by your organisation, your internet provider or a public service) that does the legwork of finding the answer and caches it.',
+          '**Authoritative name servers**: servers that hold the definitive records for a zone, from the root servers down to the domain’s own name servers.',
+        ] },
+        { type: 'diagram', title: 'Resolving the mail servers for contoso.example', description: 'A recursive resolver with an empty cache follows referrals down the hierarchy. In practice most steps are answered from cache.', steps: [
+          { label: 'Stub asks recursive resolver', detail: 'Query: MX records for contoso.example.' },
+          { label: 'Resolver asks a root server', detail: 'The root does not know the answer but refers the resolver to the name servers for the example TLD.' },
+          { label: 'Resolver asks the TLD servers', detail: 'They refer the resolver to the name servers for contoso.example (NS records).' },
+          { label: 'Resolver asks contoso.example’s authoritative servers', detail: 'They return the MX records, e.g. preference 10 mx1.contoso.example and preference 20 mx2.contoso.example.' },
+          { label: 'Resolver caches and answers', detail: 'The answer is cached for its TTL and returned to the stub resolver.' },
+          { label: 'Follow-up lookups', detail: 'The sender then resolves mx1.contoso.example to an A or AAAA record to get an IP address.' },
+        ] },
+        { type: 'paragraph', text: 'Every record carries a **time to live (TTL)** in seconds, telling resolvers how long they may cache it. Caching makes DNS fast and resilient, but it also means changes take time to propagate: if a domain lowers its MX TTL only after making a change, some senders may keep using the old servers until their cached copy expires.' },
+        { type: 'paragraph', text: 'If a name does not exist at all, the authoritative server returns **NXDOMAIN**. If the name exists but has no record of the requested type, the answer is empty (often called NODATA). The distinction matters in email authentication: for example, DMARC (RFC 9989) has a separate `np=` policy tag for non-existent subdomains.' },
+      ],
+    },
+    {
+      id: 'record-types',
+      title: 'Record types you need to know',
+      level: 'core',
+      blocks: [
+        { type: 'table', caption: 'Common DNS resource record types', headers: ['Type', 'Purpose', 'Example (synthetic)'], rows: [
+          ['A', 'Maps a name to an IPv4 address', '`mx1.contoso.example. 3600 IN A 203.0.113.10`'],
+          ['AAAA', 'Maps a name to an IPv6 address', '`mx1.contoso.example. 3600 IN AAAA 2001:db8:10::10`'],
+          ['CNAME', 'Makes a name an alias of another name', '`www.contoso.example. IN CNAME web.hosting.example.`'],
+          ['MX', 'Names the mail exchangers for a domain, with a preference (lower is tried first)', '`contoso.example. IN MX 10 mx1.contoso.example.`'],
+          ['TXT', 'Free-form text; used for SPF, DKIM keys, DMARC policies and verification tokens', '`contoso.example. IN TXT "v=spf1 mx -all"`'],
+          ['NS', 'Names the authoritative name servers for a zone', '`contoso.example. IN NS ns1.dns-host.example.`'],
+          ['SOA', 'Start of authority: administrative data for a zone, including the serial number and negative-caching TTL', '`contoso.example. IN SOA ns1.dns-host.example. hostmaster.contoso.example. ...`'],
+          ['PTR', 'Maps an address back to a name (reverse DNS)', '`10.113.0.203.in-addr.arpa. IN PTR mx1.contoso.example.`'],
+        ] },
+        { type: 'callout', tone: 'standard', title: 'MX fallback', text: 'If a domain has no MX records, RFC 5321 says senders treat the domain’s own address record as an implicit MX. A domain that never accepts mail can say so explicitly with a “null MX” record (`MX 0 .`), defined in RFC 7505.' },
+      ],
+    },
+    {
+      id: 'dns-for-email',
+      title: 'DNS records used by email authentication',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'Email authentication protocols publish their information in DNS so that any receiver in the world can fetch it. All three main protocols use TXT records, at different names.' },
+        { type: 'example', title: 'A domain’s email-related DNS records (synthetic)', text: 'These records for the fictional `contoso.example` show where each protocol’s data lives. The SPF record lists which servers may send using the domain in the envelope sender; the DKIM record publishes a public key under a selector; the DMARC record states the domain owner’s policy and where to send aggregate reports.', code: '; Mail exchangers\ncontoso.example.                      3600 IN MX  10 mx1.contoso.example.\ncontoso.example.                      3600 IN MX  20 mx2.contoso.example.\n\n; SPF (RFC 7208) - published at the domain itself\ncontoso.example.                      3600 IN TXT "v=spf1 ip4:203.0.113.0/24 include:_spf.mailhost.example -all"\n\n; DKIM public key (RFC 6376) - selector "s2026" under _domainkey\ns2026._domainkey.contoso.example.     3600 IN TXT "v=DKIM1; k=rsa; p=MIIBIjANBgkqh...truncated..."\n\n; DMARC policy (RFC 9989) - under _dmarc\n_dmarc.contoso.example.               3600 IN TXT "v=DMARC1; p=quarantine; rua=mailto:dmarc-reports@contoso.example"' },
+        { type: 'list', items: [
+          '**SPF**: a TXT record at the domain beginning `v=spf1`. A receiver checks whether the connecting IP address is authorised for the domain used in the SMTP envelope (`MAIL FROM`) or HELO. Evaluating SPF may trigger further DNS lookups (for `include`, `a`, `mx` and similar mechanisms); RFC 7208 limits these to 10 per evaluation.',
+          '**DKIM**: a TXT record at `<selector>._domainkey.<domain>`. The selector comes from the `s=` tag of the DKIM-Signature header and the domain from its `d=` tag. The record publishes the public key used to verify the signature.',
+          '**DMARC**: a TXT record at `_dmarc.<domain>` beginning `v=DMARC1`. It states the policy (`p=none`, `quarantine` or `reject`) the domain owner requests for mail that fails DMARC, and where to send reports.',
+        ] },
+        { type: 'callout', tone: 'warning', title: 'DNS data describes policy, not outcome', text: 'Having an SPF, DKIM or DMARC record proves only that the domain owner published one. It does not tell you whether a particular message passed. That requires evaluating the message against the records — and the result is only as trustworthy as the system that performed the check.' },
+      ],
+    },
+    {
+      id: 'reverse-dns',
+      title: 'Reverse DNS and forward confirmation',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: '**Reverse DNS** maps an IP address back to a name using PTR records under special domains: `in-addr.arpa` for IPv4 (with the octets reversed) and `ip6.arpa` for IPv6. The PTR record is controlled by whoever controls the address block — typically the hosting provider or internet provider — not by the owner of the domain name it points to.' },
+        { type: 'paragraph', text: 'Because anyone who controls an address block can set its PTR to any name, a reverse lookup alone proves little. **Forward-confirmed reverse DNS (FCrDNS)** adds a check: look up the PTR name, then look up that name’s A/AAAA records and confirm they include the original address. A match shows that whoever controls the address and whoever controls the name agree. Many receiving mail servers expect sending servers to have consistent reverse DNS, and record the result in `Received` headers.' },
+        { type: 'example', title: 'Reverse lookup in a Received header (synthetic)', text: 'The receiving server looked up 198.51.100.25 and found the name `mail.fabrikam.example`, shown in parentheses alongside the address. The first `mail.fabrikam.example` is what the client announced in HELO/EHLO. If the client had announced one name and reverse DNS showed another, many servers would record both — a mismatch worth noting, though not proof of wrongdoing.', code: 'Received: from mail.fabrikam.example (mail.fabrikam.example [198.51.100.25])\n        by mx1.contoso.example with ESMTPS; Mon, 14 Dec 2026 09:30:12 +0000' },
+      ],
+    },
+    {
+      id: 'dns-security',
+      title: 'DNS security and privacy',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'Classic DNS was designed without security. Queries and answers normally travel unencrypted over UDP port 53 (with TCP used for larger responses), and resolvers historically accepted answers without cryptographic proof that they were genuine.' },
+        { type: 'list', items: [
+          '**Cache poisoning**: tricking a resolver into caching a false answer so that users are sent to the wrong address.',
+          '**Domain hijacking**: taking over a domain’s registration or DNS hosting account and changing its records.',
+          '**Lookalike and newly registered domains**: registering names that resemble a trusted brand, for example with swapped letters or extra words, to host phishing pages or send mail.',
+          '**Dangling records**: CNAMEs or other records pointing at resources that have been released, which someone else can then claim.',
+        ] },
+        { type: 'paragraph', text: '**DNSSEC** (introduced in RFC 4033 and related documents) adds digital signatures to DNS data so that validating resolvers can detect forged or altered answers. It provides integrity and authenticity of DNS data; it does **not** encrypt queries. **DNS over TLS** (port 853) and **DNS over HTTPS (DoH, RFC 8484)** encrypt the conversation between a client and its resolver, protecting privacy from eavesdroppers on the network path — though the resolver itself still sees every query.' },
+        { type: 'callout', tone: 'info', title: 'How MailTrace uses DNS', text: 'MailTrace analyses messages offline by default and makes no DNS queries automatically. Where optional live lookups are offered, they run only when you explicitly request them, are clearly marked, and use DNS over HTTPS. Remember that a lookup made today reflects today’s records, which may differ from the records in place when the message was sent.' },
+      ],
+    },
+    {
+      id: 'advanced-dns',
+      title: 'Going deeper: TTLs, wildcards and the DMARC tree walk',
+      level: 'advanced',
+      blocks: [
+        { type: 'paragraph', text: '**Negative caching**: resolvers also cache “does not exist” answers, for a period derived from the zone’s SOA record. A domain that publishes a new DMARC record may find some receivers continue to see “no record” for a while.' },
+        { type: 'paragraph', text: '**Wildcards**: a record such as `*.contoso.example` answers for any otherwise undefined subdomain. Wildcard TXT records can interact unexpectedly with email authentication, for example by making SPF or DMARC records appear at names that were never intended to send mail.' },
+        { type: 'paragraph', text: '**Organisational domains and the DNS Tree Walk**: DMARC needs to know the *organisational domain* of a name — broadly, the point in the tree where a single organisation’s control begins — to decide whether two domains are aligned and where to find a policy. The earlier DMARC specification (RFC 7489, now historical) suggested using a Public Suffix List. The current core specification, **RFC 9989** (May 2026), replaces that with a **DNS Tree Walk**: the receiver queries `_dmarc` TXT records at successively shorter names, capped at eight queries, and uses records such as those carrying the new `psd=` tag to determine where the organisational boundary lies. Path C covers this in detail.' },
+        { type: 'paragraph', text: '**SPF lookup limits**: RFC 7208 caps the number of mechanisms and modifiers that cause DNS lookups at 10, and the number of “void” lookups (which return no answer or NXDOMAIN) at 2. Exceeding these yields a `permerror`. Domains that include many third-party senders frequently run into this limit — an availability problem caused by DNS design.' },
+        { type: 'code', language: 'text', caption: 'Reverse-DNS name construction', code: 'IPv4 203.0.113.10        -> 10.113.0.203.in-addr.arpa.\nIPv6 2001:db8::10        -> 0.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa.' },
+      ],
+    },
+  ],
+  keyTerms: [
+    { term: 'Domain Name System (DNS)', definition: 'The distributed, hierarchical directory that maps names to addresses and other data.', glossaryId: 'dns' },
+    { term: 'Recursive resolver', definition: 'A DNS server that resolves queries on behalf of clients by following referrals and caching results.' },
+    { term: 'Authoritative name server', definition: 'A server holding the definitive records for a DNS zone.' },
+    { term: 'TTL', definition: 'Time to live: how long, in seconds, a DNS record may be cached.' },
+    { term: 'MX record', definition: 'A record naming a mail exchanger for a domain, with a preference value (lower is preferred).', glossaryId: 'mx-record' },
+    { term: 'TXT record', definition: 'A DNS record holding text; used to publish SPF, DKIM and DMARC information.', glossaryId: 'txt-record' },
+    { term: 'PTR record', definition: 'A reverse-DNS record mapping an IP address to a name.' },
+    { term: 'DNSSEC', definition: 'Extensions that sign DNS data so validating resolvers can detect forged or altered answers.' },
+    { term: 'DNS over HTTPS (DoH)', definition: 'Carrying DNS queries inside HTTPS to protect them from eavesdropping on the network path.', glossaryId: 'doh' },
+    { term: 'Organisational domain', definition: 'The domain at which an organisation’s control begins, used by DMARC for alignment and policy discovery.', glossaryId: 'organizational-domain' },
+  ],
+  misconceptions: [
+    { misconception: 'DNS only translates names into IP addresses.', correction: 'DNS also publishes mail routing (MX), email authentication policies and keys (TXT), reverse mappings (PTR) and much more.' },
+    { misconception: 'A domain is read from left to right, so `northwind-bank.example.verify.example` belongs to Northwind Bank.', correction: 'Domains are hierarchical from right to left. The controlling registered domain there is `verify.example`; everything to its left is chosen by its owner.' },
+    { misconception: 'DNSSEC encrypts DNS traffic.', correction: 'DNSSEC signs DNS data for integrity and authenticity. Encryption of queries is provided separately by DNS over TLS or DNS over HTTPS.' },
+    { misconception: 'If reverse DNS for an IP shows a bank’s name, the server belongs to the bank.', correction: 'PTR records are set by whoever controls the address block. Only forward confirmation (and other evidence) shows that the name’s owner agrees.' },
+    { misconception: 'Looking up a domain’s SPF or DMARC record today tells you whether last month’s email passed.', correction: 'Records change over time and caching affects what receivers saw. A present-day lookup reflects current records only.' },
+  ],
+  exercise: {
+    title: 'Plan the DNS lookups for authenticating one message',
+    scenario: 'A message arrives at Contoso. The SMTP envelope sender is `bounce@mailer.fabrikam.example`, the visible From is `accounts@fabrikam.example`, the connecting IP address is 198.51.100.25, and the message carries a DKIM-Signature with `d=fabrikam.example` and `s=sel1`.',
+    tasks: [
+      'Write the DNS name and record type a receiver would query to evaluate SPF.',
+      'Write the DNS name and record type used to fetch the DKIM public key.',
+      'Write the first DNS name a receiver would query to find the DMARC policy for the From domain.',
+      'Write the reverse-DNS name for 198.51.100.25 and say what additional lookup would forward-confirm it.',
+      'Explain why the SPF check here does not, on its own, say anything about `fabrikam.example` in the From line.',
+    ],
+    solution: [
+      'SPF: TXT record at `mailer.fabrikam.example` (the domain of the envelope sender, MAIL FROM). SPF may then require further lookups for any `include`, `a` or `mx` mechanisms, up to the limit of 10.',
+      'DKIM: TXT record at `sel1._domainkey.fabrikam.example` (selector from `s=`, domain from `d=`).',
+      'DMARC: TXT record at `_dmarc.fabrikam.example` (the Author Domain from the From header). If none is found, RFC 9989’s DNS Tree Walk continues to shorter names to discover the applicable policy.',
+      'Reverse DNS: PTR at `25.100.51.198.in-addr.arpa`. To forward-confirm, look up A records for the returned name and check they include 198.51.100.25.',
+      'SPF authenticates the envelope sender domain (`mailer.fabrikam.example`), not the From header domain. DMARC is what ties the result to the From domain, through alignment — here the two share the organisational domain `fabrikam.example`, which matters for relaxed alignment.',
+    ],
+    analyserLink: { label: 'See authentication with provenance', description: 'Open a synthetic message and see which authentication results were reported by servers and which were independently checked.', section: 'authentication', sampleId: 'legitimate-corporate' },
+  },
+  quiz: [
+    {
+      id: 'f5-q1',
+      question: 'Where is a DKIM public key for selector `s2026` and domain `contoso.example` published?',
+      options: [
+        { id: 'a', text: 'TXT record at `_dmarc.contoso.example`', correct: false, explanation: 'That name holds the DMARC policy, not DKIM keys.' },
+        { id: 'b', text: 'TXT record at `s2026._domainkey.contoso.example`', correct: true, explanation: 'Correct. DKIM keys live at selector._domainkey.domain.' },
+        { id: 'c', text: 'MX record at `contoso.example`', correct: false, explanation: 'MX records name mail exchangers; they do not hold keys.' },
+        { id: 'd', text: 'PTR record for the sending IP address', correct: false, explanation: 'PTR records map addresses to names; they are unrelated to DKIM keys.' },
+      ],
+    },
+    {
+      id: 'f5-q2',
+      question: 'A domain publishes `MX 10 mx1.contoso.example.` and `MX 20 mx2.contoso.example.`. Which server should a sender try first?',
+      options: [
+        { id: 'a', text: 'mx1, because lower preference values are preferred', correct: true, explanation: 'Correct. Senders try the lowest preference value first and fall back to higher values.' },
+        { id: 'b', text: 'mx2, because higher numbers mean higher priority', correct: false, explanation: 'MX preference works the other way round: lower is preferred.' },
+        { id: 'c', text: 'Either at random, as the numbers are ignored', correct: false, explanation: 'Preferences are used; only servers with equal preference are chosen between randomly.' },
+      ],
+    },
+    {
+      id: 'f5-q3',
+      question: 'What does DNSSEC provide?',
+      options: [
+        { id: 'a', text: 'Encryption of DNS queries so that eavesdroppers cannot read them', correct: false, explanation: 'DNSSEC does not encrypt. DNS over TLS and DNS over HTTPS address privacy.' },
+        { id: 'b', text: 'Integrity and authenticity of DNS data through digital signatures', correct: true, explanation: 'Correct. Validating resolvers can detect forged or modified answers.' },
+        { id: 'c', text: 'Proof that a domain’s owner is a trustworthy organisation', correct: false, explanation: 'DNSSEC proves the data came from the zone’s keyholder, not that the owner is trustworthy.' },
+        { id: 'd', text: 'Faster resolution through improved caching', correct: false, explanation: 'DNSSEC adds data and validation work; speed is not its purpose.' },
+      ],
+    },
+    {
+      id: 'f5-q4',
+      question: 'Which domain actually controls the link `https://northwind-bank.example.secure-login.example/`?',
+      options: [
+        { id: 'a', text: 'northwind-bank.example', correct: false, explanation: 'Here it is just a label on the left of the real registered domain.' },
+        { id: 'b', text: 'secure-login.example', correct: true, explanation: 'Correct. Reading right to left, secure-login.example is the registered domain and its owner chose the rest.' },
+        { id: 'c', text: 'Both equally', correct: false, explanation: 'DNS delegation means only the owner of secure-login.example controls names beneath it.' },
+      ],
+    },
+    {
+      id: 'f5-q5',
+      question: 'A receiver performs a reverse lookup on a connecting IP and gets `mail.fabrikam.example`. What does this alone establish?',
+      options: [
+        { id: 'a', text: 'That the server belongs to Fabrikam', correct: false, explanation: 'Whoever controls the address block sets the PTR record and can choose any name.' },
+        { id: 'b', text: 'That the message passed SPF for fabrikam.example', correct: false, explanation: 'SPF is a separate check against the envelope sender domain’s SPF record.' },
+        { id: 'c', text: 'Only that the address-block controller published that name; forward confirmation is needed for more confidence', correct: true, explanation: 'Correct. FCrDNS checks that the name also resolves back to the address.' },
+        { id: 'd', text: 'That the DMARC policy for fabrikam.example is reject', correct: false, explanation: 'Reverse DNS is unrelated to DMARC policy.' },
+      ],
+    },
+    {
+      id: 'f5-q6',
+      question: 'Under the current DMARC core specification, how does a receiver determine the organisational domain?',
+      options: [
+        { id: 'a', text: 'By consulting the Public Suffix List, as the current specification requires', correct: false, explanation: 'That was the historical approach suggested by RFC 7489. RFC 9989 replaced it.' },
+        { id: 'b', text: 'Through a DNS Tree Walk of `_dmarc` records, as defined in RFC 9989', correct: true, explanation: 'Correct. RFC 9989 defines the DNS Tree Walk, limited to eight queries.' },
+        { id: 'c', text: 'By taking the last two labels of every domain', correct: false, explanation: 'That simple rule fails for many registries and is not what any DMARC specification defines.' },
+        { id: 'd', text: 'By using the PTR record of the sending server', correct: false, explanation: 'Reverse DNS plays no part in determining organisational domains.' },
+      ],
+    },
+  ],
+  summaryPoints: [
+    'DNS is a hierarchical, delegated directory read from right to left; zones are served by authoritative servers.',
+    'Recursive resolvers follow referrals from the root and cache answers for each record’s TTL.',
+    'Key record types: A, AAAA, CNAME, MX, TXT, NS, SOA and PTR.',
+    'SPF lives in a TXT record at the domain, DKIM keys at selector._domainkey.domain, DMARC policies at _dmarc.domain.',
+    'Reverse DNS is controlled by the address owner; forward confirmation strengthens it but does not prove identity.',
+    'DNSSEC provides integrity; DoH/DoT provide privacy. Live lookups reflect current records, not historical ones.',
+  ],
+  references: [
+    { title: 'RFC 1034: Domain Names — Concepts and Facilities', url: 'https://www.rfc-editor.org/rfc/rfc1034.html', publisher: 'RFC Editor' },
+    { title: 'RFC 1035: Domain Names — Implementation and Specification', url: 'https://www.rfc-editor.org/rfc/rfc1035.html', publisher: 'RFC Editor' },
+    { title: 'RFC 9499: DNS Terminology', url: 'https://www.rfc-editor.org/rfc/rfc9499.html', publisher: 'RFC Editor' },
+    { title: 'RFC 8484: DNS Queries over HTTPS (DoH)', url: 'https://www.rfc-editor.org/rfc/rfc8484.html', publisher: 'RFC Editor' },
+    { title: 'RFC 2606: Reserved Top Level DNS Names', url: 'https://www.rfc-editor.org/rfc/rfc2606.html', publisher: 'RFC Editor' },
+    { title: 'RFC 9989: Domain-Based Message Authentication, Reporting, and Conformance (DMARC)', url: 'https://www.rfc-editor.org/rfc/rfc9989.html', publisher: 'RFC Editor', note: 'Current DMARC core specification, including the DNS Tree Walk.' },
+  ],
+  analyserLinks: [
+    { label: 'Review authentication records', description: 'See how SPF, DKIM and DMARC results are presented with their provenance.', section: 'authentication', sampleId: 'legitimate-corporate' },
+    { label: 'Investigate a lookalike domain', description: 'A synthetic message using a domain designed to resemble a trusted brand.', section: 'identity', sampleId: 'unicode-lookalike' },
+  ],
+}
+
+export default chapter

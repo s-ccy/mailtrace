@@ -1,0 +1,2 @@
+# Workflow helper scripts run on Linux runners and must keep LF line endings.
+* text=auto eol=lf

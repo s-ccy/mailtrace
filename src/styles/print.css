@@ -1,0 +1,50 @@
+@media print {
+  :root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #ffffff;
+    --text: #000000;
+    --text-muted: #333333;
+  }
+
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .navbar,
+  .footer,
+  .skip-link,
+  .no-print,
+  .tabs__list,
+  .button,
+  .icon-button,
+  .toolbar {
+    display: none !important;
+  }
+
+  .page {
+    max-width: none;
+    padding: 0;
+  }
+
+  .card {
+    box-shadow: none;
+    border-color: #999999;
+    break-inside: avoid;
+  }
+
+  .tabs__panel[hidden] {
+    display: none !important;
+  }
+
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: none;
+  }
+
+  a {
+    color: #000000;
+  }
+}

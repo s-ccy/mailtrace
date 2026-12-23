@@ -1,0 +1,277 @@
+import type { Chapter } from '../../types'
+
+const chapter: Chapter = {
+  id: 'foundations-ch04',
+  pathId: 'foundations',
+  number: 4,
+  title: 'IP Addressing and Ports',
+  summary: 'IPv4 and IPv6 addresses, CIDR notation, private and special-purpose ranges, port numbers and sockets, and how to interpret addresses and ports found in email evidence.',
+  audience: 'Beginners and aspiring cybersecurity learners who understand the basic networking model from Chapter 3.',
+  difficulty: 'beginner',
+  estimatedMinutes: 30,
+  introduction: [
+    'IP addresses and port numbers are the coordinates of network communication: the address says *which machine*, the port says *which program on that machine*. They appear everywhere in security work — in firewall rules, server logs, alerts and, crucially for this course, in email headers and links.',
+    'Reading them correctly is a basic investigative skill. An address from a private range in a `Received` header means something very different from a public one. A link pointing directly at an IP address rather than a domain name deserves a second look. A connection to port 587 tells a different story from one to port 25.',
+    'This chapter explains how IPv4 and IPv6 addresses are written and grouped, which address ranges are reserved for special purposes, how port numbers are organised, and which ports matter most for email.',
+  ],
+  objectives: [
+    'Read and write IPv4 and IPv6 addresses, including compressed IPv6 notation.',
+    'Interpret CIDR prefixes such as /24 and /32 and work out whether an address falls within a range.',
+    'Recognise private, loopback, link-local, shared, documentation and other special-purpose ranges.',
+    'Explain port numbers, port ranges and sockets, and name the main ports used by email and the web.',
+    'Interpret IP addresses and ports found in email headers and URLs, including their limitations as evidence.',
+  ],
+  prerequisites: [
+    'Chapter 3: Networking Fundamentals (packets, layers, routers, NAT).',
+    'Basic arithmetic; binary is explained where needed.',
+  ],
+  sections: [
+    {
+      id: 'ipv4',
+      title: 'IPv4 addresses',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'An **IPv4 address** is a 32-bit number, normally written in **dotted-decimal** form as four numbers from 0 to 255 separated by dots, for example `198.51.100.25`. Each of the four numbers is called an *octet* because it represents eight bits. 32 bits allow about 4.3 billion addresses, which proved far too few for today’s internet — one reason NAT became so common and IPv6 was developed.' },
+        { type: 'paragraph', text: 'An address has two parts: a **network prefix** identifying the network, and a **host part** identifying a device on that network. Where the split falls is given by the **prefix length**, written in **CIDR notation** after a slash. `198.51.100.0/24` means the first 24 bits (the first three octets) are the network, leaving 8 bits (256 values) for hosts. The same information is sometimes given as a **subnet mask**, here `255.255.255.0`.' },
+        { type: 'table', caption: 'Common IPv4 prefix lengths', headers: ['Prefix', 'Subnet mask', 'Addresses in block', 'Typical use'], rows: [
+          ['/8', '255.0.0.0', '16,777,216', 'Very large allocations, e.g. 10.0.0.0/8 private range'],
+          ['/16', '255.255.0.0', '65,536', 'Large organisation or campus'],
+          ['/24', '255.255.255.0', '256', 'A typical office subnet; common unit in reputation lists'],
+          ['/30', '255.255.255.252', '4', 'Point-to-point links'],
+          ['/32', '255.255.255.255', '1', 'A single host, e.g. in a firewall rule or SPF `ip4:` mechanism'],
+        ] },
+        { type: 'callout', tone: 'tip', title: 'Quick check: is an address in a /24?', text: 'For a /24, compare the first three octets. `198.51.100.25` and `198.51.100.200` are in the same /24 (`198.51.100.0/24`); `198.51.101.25` is not. For other prefix lengths you need to compare bits — the analyser and many tools do this for you.' },
+      ],
+    },
+    {
+      id: 'special-ranges',
+      title: 'Public, private and special-purpose ranges',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'Most addresses are **public**: globally unique and routable on the internet, allocated through regional internet registries to providers and organisations. Several ranges, however, are reserved for special purposes. IANA keeps the authoritative special-purpose address registries, whose structure is described in RFC 6890.' },
+        { type: 'table', caption: 'Important IPv4 special-purpose ranges', headers: ['Range', 'Purpose', 'Defined in', 'What it tells an investigator'], rows: [
+          ['10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16', 'Private addressing', 'RFC 1918', 'Internal network address; not reachable or unique on the internet. Seen inside organisations and home networks.'],
+          ['100.64.0.0/10', 'Shared address space for carrier-grade NAT', 'RFC 6598', 'Provider-internal address behind a carrier NAT; not a public identity.'],
+          ['127.0.0.0/8', 'Loopback (the machine itself)', 'RFC 1122 / RFC 6890', 'Traffic that never left the host, e.g. a local mail filter handing back to the server.'],
+          ['169.254.0.0/16', 'Link-local (automatic addressing)', 'RFC 3927', 'Usually indicates a device that failed to get a normal address.'],
+          ['192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24', 'Documentation and examples', 'RFC 5737', 'Should never appear in real traffic; used in teaching material like this course.'],
+        ] },
+        { type: 'paragraph', text: 'Seeing a private address in an email’s `Received` header is normal when a message passes between servers inside one organisation or inside a provider’s platform. It is not, by itself, suspicious. What it does mean is that the address cannot be looked up publicly and only has meaning within that particular network.' },
+        { type: 'callout', tone: 'warning', title: 'Documentation addresses in this course', text: 'All IP addresses in MailTrace teaching examples come from documentation ranges (and `2001:db8::/32` for IPv6), so they do not belong to any real organisation. Do not try to contact them.' },
+      ],
+    },
+    {
+      id: 'private-network-addresses',
+      title: 'Private network addresses in email routes',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'A private network address identifies a device within a local network rather than uniquely identifying it on the public internet. Homes, offices and cloud providers can reuse the same private IPv4 addresses. Seeing one in a mail route can simply mean that two servers communicated inside a provider or organisation; it is not evidence of malicious activity.' },
+        { type: 'example', title: 'A fictional internal mail hand-off', text: 'The receiving server records a connection from an internal address. The address identifies the sender only within the relevant network; an investigator would need the operator’s records to connect it to a particular system.', code: 'Received: from filter.mail.example (filter.mail.example [192.168.10.25])\n by mailbox.mail.example with ESMTP; Tue, 8 Sep 2026 10:02:00 +0000' },
+        { type: 'paragraph', text: 'RFC 1918 reserves 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16 for private IPv4 use. The slash and number describe how much of the address identifies the range. Network address translation (NAT) can allow many private devices to communicate through a public address, but the public address alone does not identify a particular internal device.' },
+        { type: 'paragraph', text: 'A Received field is a claim unless you know and trust the server that added it. A private address in an untrusted field is not proof of an internal connection. Shared, loopback and link-local ranges are other special categories and should not be treated as interchangeable with RFC 1918 private space. IPv6 unique-local addresses serve a related, but separately defined, purpose.' },
+      ],
+    },
+    {
+      id: 'ipv6',
+      title: 'IPv6 addresses',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'An **IPv6 address** is 128 bits long, written as eight groups of four hexadecimal digits separated by colons, for example `2001:0db8:0000:0000:0000:0000:0000:0025`. Two shortening rules make this readable: leading zeros in a group may be omitted, and one run of consecutive all-zero groups may be replaced by `::`. The example therefore becomes `2001:db8::25`. RFC 5952 recommends a single canonical text form (lower case, shortest form) so that the same address is always written the same way — useful when searching logs.' },
+        { type: 'table', caption: 'Important IPv6 ranges', headers: ['Range', 'Purpose', 'Defined in'], rows: [
+          ['::1/128', 'Loopback', 'RFC 4291'],
+          ['fe80::/10', 'Link-local', 'RFC 4291'],
+          ['fc00::/7', 'Unique local addresses (private-like)', 'RFC 4193'],
+          ['2001:db8::/32', 'Documentation', 'RFC 3849'],
+          ['2000::/3', 'Global unicast (most public addresses come from here)', 'RFC 4291 / IANA registry'],
+        ] },
+        { type: 'paragraph', text: 'IPv6 networks commonly allocate a /64 to a single subnet and often a /48 or /56 to a customer site. Because one household may control billions of addresses, reputation systems and investigators often reason about IPv6 by prefix rather than by individual address.' },
+      ],
+    },
+    {
+      id: 'ports',
+      title: 'Ports and sockets',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'An IP address gets a packet to a machine; a **port number** gets it to the right program. TCP and UDP ports are 16-bit numbers from 0 to 65535. A connection is identified by the combination of source address, source port, destination address, destination port and protocol — often called a *5-tuple*. One endpoint (address plus port) is called a **socket**.' },
+        { type: 'paragraph', text: 'Servers listen on predictable ports so that clients know where to connect. Clients normally use a temporary, randomly chosen source port. RFC 6335 divides the port space into three ranges, and IANA maintains the registry of service names and port numbers.' },
+        { type: 'list', items: [
+          '**System (well-known) ports, 0–1023**: assigned to widely used services such as SMTP (25), DNS (53) and HTTPS (443).',
+          '**User (registered) ports, 1024–49151**: assigned by IANA to specific applications on request.',
+          '**Dynamic (private or ephemeral) ports, 49152–65535**: never assigned; used for temporary client-side ports. Some operating systems use a different ephemeral range in practice.',
+        ] },
+        { type: 'table', caption: 'Ports that matter for email investigation', headers: ['Port', 'Protocol', 'Purpose'], rows: [
+          ['25/tcp', 'SMTP', 'Server-to-server mail relay (MTA to MTA). Often blocked outbound on consumer networks.'],
+          ['587/tcp', 'Message submission', 'Mail clients submitting new mail to their provider, normally with authentication and STARTTLS (RFC 6409).'],
+          ['465/tcp', 'Submission over implicit TLS', 'Client submission where TLS starts immediately; recommended by RFC 8314.'],
+          ['143/tcp, 993/tcp', 'IMAP, IMAP over TLS', 'Mail clients reading and managing mailboxes on a server.'],
+          ['110/tcp, 995/tcp', 'POP3, POP3 over TLS', 'Mail clients downloading mail from a server.'],
+          ['53/udp and tcp', 'DNS', 'Name lookups, including MX, SPF, DKIM and DMARC records.'],
+          ['80/tcp, 443/tcp', 'HTTP, HTTPS', 'Web pages and webmail; links in phishing emails usually point here.'],
+        ] },
+        { type: 'callout', tone: 'simplification', title: 'Ports are conventions, not guarantees', text: 'A service can be run on any port. Port 443 traffic is usually HTTPS, but nothing technically prevents other protocols using it. Treat a port number as a strong hint, not proof of what is running.' },
+      ],
+    },
+    {
+      id: 'addresses-in-email',
+      title: 'Addresses and ports in email evidence',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'IP addresses appear in email in two very different places: in **trace headers** recorded by servers and in **URLs** inside the message. They need different reasoning.' },
+        { type: 'example', title: 'Addresses in Received headers (synthetic)', text: 'Read from the bottom up. The lower header (written by Fabrikam’s server, outside Contoso’s control) records a client on a private address submitting mail inside Fabrikam’s network; the `ESMTPSA` keyword (RFC 3848) indicates an authenticated, TLS-protected session, typical of client submission. The upper header was added by Contoso’s own inbound server and records the public IPv6 address it saw connecting, written in the `IPv6:` address-literal form defined by SMTP (RFC 5321).', code: 'Received: from mail.fabrikam.example (mail.fabrikam.example [IPv6:2001:db8:5::25])\n        by mx1.contoso.example (Postfix) with ESMTPS id 7F2A1C0042\n        for <finance@contoso.example>; Mon, 14 Dec 2026 09:30:12 +0000\nReceived: from [10.20.30.44] (unknown [10.20.30.44])\n        by mail.fabrikam.example with ESMTPSA id 1b2c3d\n        for <finance@contoso.example>; Mon, 14 Dec 2026 09:30:09 +0000' },
+        { type: 'paragraph', text: 'Key points when interpreting addresses in headers:' },
+        { type: 'list', items: [
+          'Only the address recorded by a server **you trust** (normally your own organisation’s or provider’s inbound server) is reliable evidence. Earlier headers could have been written by the sender.',
+          'A private address means “internal to someone’s network”, not “suspicious”.',
+          'An address is not a person. NAT, VPNs, cloud platforms and shared mail services mean one address may serve thousands of customers.',
+          'IP geolocation is a commercial estimate, not a fact; treat country attributions with caution.',
+        ] },
+        { type: 'subheading', text: 'Addresses and ports in URLs' },
+        { type: 'paragraph', text: 'Legitimate organisations almost always link to domain names. A link that points directly at an IP address, such as `http://203.0.113.45/login`, avoids the accountability of a registered domain and is a common indicator worth noting. Browsers also accept unusual forms of IPv4 addresses — for example the single decimal number `http://3405803821/` is the same address as `203.0.113.45` — so analysis tools normalise addresses before comparing them. An unusual port, such as `https://portal.northwind-bank.example:8443/`, is not malicious in itself but is uncommon for consumer-facing services.' },
+        { type: 'callout', tone: 'practice', title: 'Indicator, not verdict', text: 'An IP-address URL or a non-standard port raises suspicion; it does not prove malice. Internal tools, test systems and some appliances legitimately use them. Combine indicators before concluding.' },
+      ],
+    },
+    {
+      id: 'diagram-socket',
+      title: 'Putting it together: one email connection',
+      level: 'core',
+      blocks: [
+        { type: 'diagram', title: 'How addresses and ports identify an SMTP connection', description: 'The sequence of decisions and identifiers involved when one mail server connects to another.', steps: [
+          { label: 'Find the destination server', detail: 'DNS returns the MX host for contoso.example and its address, 203.0.113.10 (Chapter 5).' },
+          { label: 'Choose ports', detail: 'Destination port 25 (SMTP relay); the sending server picks an ephemeral source port such as 51544.' },
+          { label: 'Route the packets', detail: 'Packets travel from 198.51.100.25 to 203.0.113.10 across several routers.' },
+          { label: 'Firewall check', detail: 'Contoso’s firewall allows inbound TCP 25 only to its mail exchanger.' },
+          { label: 'Connection established', detail: 'Socket pair 198.51.100.25:51544 ↔ 203.0.113.10:25 is now open.' },
+          { label: 'Trace recorded', detail: 'Contoso’s server writes a Received header including [198.51.100.25].' },
+        ] },
+      ],
+    },
+    {
+      id: 'advanced-cidr',
+      title: 'Going deeper: CIDR arithmetic and range matching',
+      level: 'advanced',
+      blocks: [
+        { type: 'paragraph', text: 'To test whether an address is in a CIDR block, convert both to binary and compare the first *n* bits, where *n* is the prefix length. Consider `172.20.5.9` and the private block `172.16.0.0/12`. The first octet (172) matches. The second octet 20 is `00010100` in binary; 16 is `00010000`. A /12 compares 8 bits of the first octet plus the first 4 bits of the second: `0001` and `0001` match, so the address is inside the block. Indeed `172.16.0.0/12` spans `172.16.0.0` to `172.31.255.255`.' },
+        { type: 'paragraph', text: 'The same arithmetic underlies SPF records. An SPF mechanism such as `ip4:198.51.100.0/24` authorises any address whose first 24 bits match; `ip6:2001:db8:5::/48` does the same for IPv6. A mistake in a prefix length can silently authorise far more — or far fewer — addresses than intended.' },
+        { type: 'code', language: 'text', caption: 'Binary view of a /12 comparison', code: '172.16.0.0/12   10101100.0001|0000.00000000.00000000\n172.20.5.9      10101100.0001|0100.00000101.00001001\n                ^^^^^^^^^^^^^ first 12 bits match -> inside the block\n172.32.0.1      10101100.0010|0000.00000000.00000001\n                ^^^^^^^^^^^^^ bit 11 differs -> outside the block' },
+        { type: 'paragraph', text: 'IPv4-mapped IPv6 addresses (`::ffff:198.51.100.25`) represent an IPv4 address inside IPv6 notation. Robust tools convert these back to IPv4 before classifying or comparing them, otherwise the same host might be treated as two different addresses.' },
+      ],
+    },
+  ],
+  keyTerms: [
+    { term: 'IPv4 address', definition: 'A 32-bit address usually written as four decimal octets, e.g. 198.51.100.25.' },
+    { term: 'IPv6 address', definition: 'A 128-bit address written in hexadecimal groups separated by colons, e.g. 2001:db8::25.' },
+    { term: 'CIDR notation', definition: 'Writing an address block as an address plus prefix length, e.g. 203.0.113.0/24.' },
+    { term: 'Private address', definition: 'An address from ranges reserved for internal use (RFC 1918 for IPv4), not globally routable or unique.' },
+    { term: 'Documentation range', definition: 'Address blocks reserved for examples and documentation (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32).' },
+    { term: 'Port number', definition: 'A 16-bit number identifying a program or service endpoint for TCP or UDP.' },
+    { term: 'Socket', definition: 'One endpoint of a connection, identified by an IP address and port number.' },
+    { term: 'Ephemeral port', definition: 'A temporary port chosen by a client for the local end of a connection.' },
+    { term: 'SMTP', definition: 'Simple Mail Transfer Protocol, used to relay email between servers (port 25) and to submit it (port 587/465).', glossaryId: 'smtp' },
+  ],
+  misconceptions: [
+    { misconception: 'A private IP address in an email header shows the message is fake.', correction: 'Private addresses are normal for internal handovers within an organisation or provider. They simply have meaning only within that network.' },
+    { misconception: 'An IP address identifies a specific person or household.', correction: 'Shared NAT, carrier-grade NAT, VPNs and cloud platforms mean addresses are often shared. Linking an address to a person requires additional records held by the network operator.' },
+    { misconception: 'If a service is on port 443, it must be safe HTTPS.', correction: 'Port numbers are conventions. Port 443 usually carries HTTPS, but encryption says nothing about whether the site is legitimate — phishing sites routinely use HTTPS.' },
+    { misconception: 'IP geolocation tells you where the sender was.', correction: 'Geolocation databases are commercial estimates that can be wrong, and VPNs, proxies, cloud hosting and anycast make the location of the address different from the location of the person.' },
+    { misconception: 'Any URL containing an IP address is definitely phishing.', correction: 'It is a meaningful indicator, but internal systems, appliances and test environments use IP links legitimately. Weigh it with other evidence.' },
+  ],
+  exercise: {
+    title: 'Classify addresses and ports from a message',
+    scenario: 'A colleague forwards you the following details extracted from a suspicious (fictional) message: Received headers containing 10.20.30.44, 198.51.100.25 and 2001:db8:5::25; a link to `http://203.0.113.45/verify`; and a link to `https://portal.northwind-bank.example:8443/account`. Your organisation’s inbound gateway is `mx1.contoso.example`.',
+    tasks: [
+      'Classify each IP address as private, public or special-purpose, naming the range.',
+      'Explain which address, if any, you could treat as observed by your own infrastructure.',
+      'Assess the two links: what makes each notable, and is either conclusive on its own?',
+      'Name the port and protocol you would expect for server-to-server relay versus client submission.',
+    ],
+    solution: [
+      '10.20.30.44: private (10.0.0.0/8, RFC 1918). 198.51.100.25: documentation range (RFC 5737) — in a real message it would be a public address. 2001:db8:5::25: IPv6 documentation range (RFC 3849). 203.0.113.45: documentation range (RFC 5737), standing in for a public address.',
+      'Only the address recorded in the Received header added by mx1.contoso.example (your own gateway) reflects a connection your infrastructure observed. Addresses in earlier headers were written by other systems and may be forged.',
+      'The first link points directly at an IP address over plain HTTP, avoiding a domain name and encryption — a notable indicator. The second uses a plausible-looking domain but a non-standard port, which is unusual for a consumer banking portal. Neither is conclusive alone; check whether the domain truly belongs to the bank and look for other indicators.',
+      'Server-to-server relay: TCP port 25 (SMTP). Client submission: TCP port 587 with STARTTLS, or 465 with implicit TLS, both normally with authentication.',
+    ],
+    analyserLink: { label: 'Open the IP-address URL sample', description: 'A synthetic message containing a link to a raw IP address; see how the URL analysis presents it.', section: 'urls', sampleId: 'ip-url' },
+  },
+  quiz: [
+    {
+      id: 'f4-q1',
+      question: 'Which of these addresses is in an RFC 1918 private range?',
+      options: [
+        { id: 'a', text: '172.20.5.9', correct: true, explanation: 'Correct. 172.16.0.0/12 covers 172.16.0.0 to 172.31.255.255.' },
+        { id: 'b', text: '172.32.0.1', correct: false, explanation: '172.32.x.x is just outside 172.16.0.0/12, so it is not RFC 1918 private space.' },
+        { id: 'c', text: '198.51.100.25', correct: false, explanation: 'This is in a documentation range (RFC 5737), not a private range.' },
+        { id: 'd', text: '100.64.1.1', correct: false, explanation: '100.64.0.0/10 is shared address space for carrier-grade NAT (RFC 6598), which is distinct from RFC 1918.' },
+      ],
+    },
+    {
+      id: 'f4-q2',
+      question: 'How many addresses does an IPv4 /24 block contain?',
+      options: [
+        { id: 'a', text: '24', correct: false, explanation: 'The number after the slash is the prefix length in bits, not the number of addresses.' },
+        { id: 'b', text: '256', correct: true, explanation: 'Correct. 32 − 24 = 8 host bits, and 2⁸ = 256.' },
+        { id: 'c', text: '65,536', correct: false, explanation: 'That is a /16 (16 host bits).' },
+        { id: 'd', text: '1', correct: false, explanation: 'A single address is a /32.' },
+      ],
+    },
+    {
+      id: 'f4-q3',
+      question: 'Which is the correctly compressed form of 2001:0db8:0000:0000:0000:0000:0000:0025?',
+      options: [
+        { id: 'a', text: '2001:db8::25', correct: true, explanation: 'Correct. Leading zeros are dropped and the run of zero groups becomes ::.' },
+        { id: 'b', text: '2001:db8:25', correct: false, explanation: 'Without :: this has only three groups, so it does not represent a full 128-bit address.' },
+        { id: 'c', text: '2001::db8::25', correct: false, explanation: ':: may appear only once, otherwise the address is ambiguous.' },
+        { id: 'd', text: '21:db8::25', correct: false, explanation: 'Only leading zeros in a group may be removed; 2001 cannot be shortened to 21.' },
+      ],
+    },
+    {
+      id: 'f4-q4',
+      question: 'A user’s mail app sends a new message to its provider with authentication and STARTTLS. Which port is most likely?',
+      options: [
+        { id: 'a', text: '25', correct: false, explanation: 'Port 25 is for server-to-server relay and is often blocked on consumer networks.' },
+        { id: 'b', text: '587', correct: true, explanation: 'Correct. Port 587 is the message submission port, normally used with STARTTLS and authentication.' },
+        { id: 'c', text: '993', correct: false, explanation: 'Port 993 is IMAP over TLS, used to read mail, not to send it.' },
+        { id: 'd', text: '53', correct: false, explanation: 'Port 53 is DNS.' },
+      ],
+    },
+    {
+      id: 'f4-q5',
+      question: 'A Received header near the bottom of a message shows the address 10.20.30.44. What is the most accurate interpretation?',
+      options: [
+        { id: 'a', text: 'The message is definitely spoofed because private addresses cannot send email', correct: false, explanation: 'Private addresses are common for internal hops within an organisation or provider.' },
+        { id: 'b', text: 'It reflects an address internal to some network, and because it is low in the headers it may not have been recorded by a trusted server', correct: true, explanation: 'Correct. It is a private address and, lying below your trust boundary, is a claim rather than verified evidence.' },
+        { id: 'c', text: 'It is the home address of the person who wrote the email and can be geolocated', correct: false, explanation: 'Private addresses are not globally unique and cannot be geolocated or attributed publicly.' },
+      ],
+    },
+    {
+      id: 'f4-q6',
+      question: 'Which port range does RFC 6335 define as dynamic (ephemeral) ports that are never assigned by IANA?',
+      options: [
+        { id: 'a', text: '0–1023', correct: false, explanation: 'These are the system (well-known) ports.' },
+        { id: 'b', text: '1024–49151', correct: false, explanation: 'These are the user (registered) ports.' },
+        { id: 'c', text: '49152–65535', correct: true, explanation: 'Correct. This is the dynamic or private range.' },
+      ],
+    },
+  ],
+  summaryPoints: [
+    'IPv4 addresses are 32 bits in dotted decimal; IPv6 addresses are 128 bits in compressible hexadecimal groups.',
+    'CIDR notation gives the network prefix length; a /24 contains 256 IPv4 addresses, a /32 one.',
+    'Private (RFC 1918), shared (RFC 6598), loopback, link-local and documentation ranges each mean something specific.',
+    'Ports identify services: 25 relay, 587/465 submission, 143/993 IMAP, 110/995 POP3, 53 DNS, 80/443 web.',
+    'Only addresses recorded by your trusted infrastructure are reliable header evidence; addresses do not identify people.',
+    'IP-address URLs and unusual ports are indicators worth weighing, not verdicts.',
+  ],
+  references: [
+    { title: 'RFC 1918: Address Allocation for Private Internets', url: 'https://www.rfc-editor.org/rfc/rfc1918.html', publisher: 'RFC Editor' },
+    { title: 'RFC 5737: IPv4 Address Blocks Reserved for Documentation', url: 'https://www.rfc-editor.org/rfc/rfc5737.html', publisher: 'RFC Editor' },
+    { title: 'RFC 4291: IP Version 6 Addressing Architecture', url: 'https://www.rfc-editor.org/rfc/rfc4291.html', publisher: 'RFC Editor' },
+    { title: 'RFC 6890: Special-Purpose IP Address Registries', url: 'https://www.rfc-editor.org/rfc/rfc6890.html', publisher: 'RFC Editor' },
+    { title: 'RFC 6335: IANA Procedures for the Management of the Service Name and Transport Protocol Port Number Registry', url: 'https://www.rfc-editor.org/rfc/rfc6335.html', publisher: 'RFC Editor' },
+    { title: 'Service Name and Transport Protocol Port Number Registry', url: 'https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml', publisher: 'IANA' },
+  ],
+  analyserLinks: [
+    { label: 'See IP classification in routing', description: 'The routing view classifies each hop address as public, private or special-purpose.', section: 'routing', sampleId: 'multi-hop-routing' },
+    { label: 'Inspect an IP-address link', description: 'A synthetic message with a link to a raw IP address.', section: 'urls', sampleId: 'ip-url' },
+  ],
+}
+
+export default chapter
