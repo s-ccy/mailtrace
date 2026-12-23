@@ -1,0 +1,11 @@
+{
+  "name": "MailTrace",
+  "short_name": "MailTrace",
+  "description": "Privacy-first, offline email investigation and phishing analysis training.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f172a",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

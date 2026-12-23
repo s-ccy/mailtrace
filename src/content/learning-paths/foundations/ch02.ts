@@ -1,0 +1,275 @@
+import type { Chapter } from '../../types'
+
+const chapter: Chapter = {
+  id: 'foundations-ch02',
+  pathId: 'foundations',
+  number: 2,
+  title: 'The CIA Triad',
+  summary: 'Confidentiality, integrity and availability: what each property means, which controls support it, how they trade off, and how they apply to email.',
+  audience: 'Beginners and aspiring cybersecurity learners who have completed Chapter 1 or have equivalent basic knowledge.',
+  difficulty: 'beginner',
+  estimatedMinutes: 25,
+  introduction: [
+    'When security professionals ask “what could go wrong?”, they usually think in terms of three properties: **confidentiality**, **integrity** and **availability**. Together these are known as the **CIA triad** (nothing to do with any intelligence agency). Almost every security incident damages at least one of them.',
+    'The triad is simple enough to remember and powerful enough to structure real decisions. It helps you describe the impact of an incident precisely, choose controls that address the right problem, and notice when a control that improves one property quietly weakens another.',
+    'In this chapter you will apply the triad to email, where it reveals some surprising truths: that transport encryption protects a message only between individual servers, that a digital signature can prove a message was not altered without saying anything about whether it is honest, and that blocking too aggressively can itself become an availability problem.',
+  ],
+  objectives: [
+    'Define confidentiality, integrity and availability and give an example of a breach of each.',
+    'Match common security controls to the property (or properties) they protect.',
+    'Explain trade-offs between the three properties and why security design involves balance.',
+    'Describe related properties: authenticity, non-repudiation and accountability.',
+    'Apply the triad to email, including what TLS and DKIM do and do not protect.',
+    'Use the triad to describe the impact of a security incident clearly.',
+  ],
+  prerequisites: [
+    'Chapter 1: Introduction to Cybersecurity (assets, threats, vulnerabilities, controls).',
+  ],
+  sections: [
+    {
+      id: 'confidentiality',
+      title: 'Confidentiality: only the right people can see it',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: '**Confidentiality** means that information is disclosed only to people, processes or systems that are authorised to see it. NIST’s glossary describes it in terms of preserving authorised restrictions on access and disclosure, including protecting personal privacy and proprietary information.' },
+        { type: 'paragraph', text: 'Breaches of confidentiality include a database of customer records being stolen, an email containing salary data being sent to the wrong recipient, a laptop left unencrypted on a train, and an attacker reading a compromised mailbox. Notice that the information still exists and may be unchanged; the harm is that the wrong people now know it.' },
+        { type: 'list', items: [
+          '**Access control**: accounts, permissions and the principle of least privilege (people get only the access they need).',
+          '**Authentication**: proving identity before access is granted, ideally with multi-factor authentication.',
+          '**Encryption**: making data unreadable without the right key, both *in transit* (moving over a network) and *at rest* (stored on disk).',
+          '**Data classification and handling rules**: labelling information so that people know how to treat it.',
+          '**Training**: helping people avoid accidental disclosure, such as auto-completing the wrong recipient.',
+        ] },
+      ],
+    },
+    {
+      id: 'integrity',
+      title: 'Integrity: it has not been changed improperly',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: '**Integrity** means that information and systems are protected against improper modification or destruction, and that changes can be detected. It includes the authenticity of information: that it really came from where it claims and has not been tampered with on the way.' },
+        { type: 'paragraph', text: 'Integrity breaches can be subtle. An attacker who changes a single bank account number on an invoice has caused far more harm than one who deletes an entire file that is backed up. Payment-diversion fraud is, at its heart, an integrity attack on a business process: the supplier record says the wrong thing.' },
+        { type: 'list', items: [
+          '**Cryptographic hashes** produce a short fingerprint of data; any change to the data produces a different fingerprint.',
+          '**Digital signatures** combine hashing with public-key cryptography so that a receiver can check who signed data and that it has not changed since.',
+          '**Change control and approvals** stop unauthorised modification of systems and records.',
+          '**Input validation** prevents malformed data from corrupting systems.',
+          '**Audit logs** record who changed what and when, so that improper changes can be detected and investigated.',
+        ] },
+        { type: 'callout', tone: 'warning', title: 'Integrity is not honesty', text: 'A signature proves that data has not changed since it was signed and that it was signed by the holder of a particular key. It does **not** prove the content is true, safe or well-intentioned. A criminal can sign their own fraudulent email with their own domain’s key perfectly validly.' },
+      ],
+    },
+    {
+      id: 'availability',
+      title: 'Availability: it works when it is needed',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: '**Availability** means that systems and information are accessible and usable by authorised users when they need them. Ransomware is a classic availability attack (alongside the confidentiality harm when data is also stolen). Denial-of-service floods, hardware failure, a misconfigured DNS record and an expired certificate can all cause availability incidents, and not all of them are malicious.' },
+        { type: 'list', items: [
+          '**Redundancy**: more than one server, network link or data centre, so that one failure does not stop service.',
+          '**Backups** that are tested, kept separately and protected from tampering.',
+          '**Capacity planning and rate limiting** to cope with spikes and floods.',
+          '**Patching and maintenance** to avoid failures and exploitable bugs.',
+          '**Business continuity and disaster recovery plans** that say how service will be restored and how quickly.',
+        ] },
+        { type: 'paragraph', text: 'Email has availability built into its design in one important way: when a receiving server is temporarily unavailable, the sending server queues the message and retries for a period (often several days) before giving up. Domains can also publish several MX records with different priorities so that backup servers can accept mail. You will meet both ideas again in Chapters 7 and 8.' },
+      ],
+    },
+    {
+      id: 'triad-diagram',
+      title: 'Using the triad to assess impact',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'A quick way to describe an incident is to ask three questions in turn. The answers shape the response: confidentiality breaches may trigger data-protection obligations, integrity breaches require you to establish what was changed, and availability incidents focus on restoration.' },
+        { type: 'diagram', title: 'Triad impact questions for an incident', description: 'Work through each property in turn; an incident may affect one, two or all three.', steps: [
+          { label: 'Confidentiality', detail: 'Could anyone unauthorised have seen or copied information? What information, and whose?' },
+          { label: 'Integrity', detail: 'Could anything have been changed, inserted or deleted without authorisation? Can we tell what the correct state is?' },
+          { label: 'Availability', detail: 'Is any system, service or data unavailable or degraded? Who is affected and for how long?' },
+          { label: 'Prioritise', detail: 'Rank the impacts by severity and decide which to address first, recording the reasoning.' },
+        ] },
+        { type: 'paragraph', text: 'US federal systems formalise this approach in **FIPS 199**, which rates the potential impact of a loss of confidentiality, integrity and availability as low, moderate or high. Even outside government, the same idea of rating each property separately is widely used.' },
+        { type: 'table', caption: 'Example incidents and the properties they affect', headers: ['Incident', 'Confidentiality', 'Integrity', 'Availability'], rows: [
+          ['Attacker reads a compromised mailbox', 'Affected', 'Possibly (if rules or messages are altered)', 'Usually not'],
+          ['Invoice bank details altered by fraudster', 'Not necessarily', 'Affected', 'Not necessarily'],
+          ['Ransomware encrypts file shares and steals copies', 'Affected (data stolen)', 'Affected (data altered)', 'Affected (files unusable)'],
+          ['Expired TLS certificate stops webmail logins', 'Not affected', 'Not affected', 'Affected'],
+          ['Salary spreadsheet emailed to wrong person', 'Affected', 'Not affected', 'Not affected'],
+        ] },
+      ],
+    },
+    {
+      id: 'trade-offs',
+      title: 'Trade-offs and balance',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'The three properties often pull against each other. Strong encryption improves confidentiality, but if the keys are lost the data becomes unavailable for ever. Making a system highly available by replicating it to many locations creates more copies that must be kept confidential. Strict email filtering protects users, but if it blocks a genuine invoice from a new supplier it harms availability of a business process.' },
+        { type: 'paragraph', text: 'Good security design makes these trade-offs consciously, based on what matters most for each asset. A public website prioritises availability and integrity (nobody wants it defaced) while its content is not confidential. A medical record prioritises confidentiality and integrity, while still needing to be available to clinicians in an emergency.' },
+        { type: 'callout', tone: 'tip', title: 'Ask “which property matters most here?”', text: 'Before proposing a control, ask which property you are trying to protect. Many poor decisions come from solving a confidentiality problem with an availability tool, or vice versa.' },
+      ],
+    },
+    {
+      id: 'beyond-cia',
+      title: 'Related properties: authenticity, non-repudiation and accountability',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'The triad is a model, not a complete theory. Several related properties are commonly added:' },
+        { type: 'list', items: [
+          '**Authenticity**: the property of being genuine and verifiable — that a message or user is who or what it claims to be. Some definitions treat this as part of integrity.',
+          '**Non-repudiation**: assurance that someone cannot credibly deny having performed an action, typically supported by digital signatures and trustworthy logs.',
+          '**Accountability**: actions can be traced to the entity responsible, which depends on unique accounts and reliable logging.',
+          '**Privacy**: appropriate handling of personal information, which overlaps with confidentiality but also covers how data is collected and used, not just who can see it.',
+        ] },
+        { type: 'paragraph', text: 'You may also see the **AAA** model: authentication (proving identity), authorisation (deciding what an identity may do) and accounting (recording what was done). It complements the triad by describing *how* access is controlled.' },
+        { type: 'callout', tone: 'simplification', title: 'Models are tools', text: 'Some authors propose extended models with additional properties. None replaces the triad in everyday use; treat them as prompts to think more broadly rather than as competing standards.' },
+      ],
+    },
+    {
+      id: 'triad-and-email',
+      title: 'The triad applied to email',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'Email is an excellent case study because its security features each target a different property, and each has limits that are often misunderstood.' },
+        { type: 'subheading', text: 'Confidentiality: TLS is hop-by-hop' },
+        { type: 'paragraph', text: 'When two mail servers use **TLS** (for example via the SMTP `STARTTLS` extension), the connection between those two servers is encrypted. But email often passes through several servers, and each one decrypts the message, processes it and re-sends it, possibly over a new TLS connection — or possibly not. The message is also stored unencrypted (from the protocol’s point of view) in mailboxes. Transport TLS therefore protects each hop, not the message end to end. End-to-end encryption standards such as S/MIME and OpenPGP exist but are not widely used for everyday mail.' },
+        { type: 'subheading', text: 'Integrity and authenticity: DKIM signs, but only what it signs' },
+        { type: 'paragraph', text: '**DKIM** lets a sending domain add a digital signature over selected header fields and the body. A receiver that verifies the signature learns that the signing domain took responsibility for the message and that the signed parts were not altered after signing. It does not learn that the content is honest, and it does not by itself say anything about the visible From address unless DMARC alignment is also checked.' },
+        { type: 'example', title: 'A DKIM signature protects integrity of selected fields', text: 'In this fictional header, the `h=` tag lists the header fields covered by the signature, `bh=` is a hash of the body, and `b=` is the signature itself. If a relay changed the Subject or the body after signing, verification would fail. If the signing domain (`d=`) belongs to an attacker, verification may still pass, because the attacker signed it.', code: 'DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;\n  d=northwind-bank.example; s=mail2026;\n  h=from:to:subject:date:message-id;\n  bh=2jUSOH9NhtVGCQWNr9BrIAPreKQjO6Sn7XIkfJVOzv8=;\n  b=Kq3xb1...truncated-for-teaching...' },
+        { type: 'subheading', text: 'Availability: queues, retries and MX records' },
+        { type: 'paragraph', text: 'Email is designed to cope with temporary failures: sending servers queue messages and retry. Domains publish MX records naming the servers that accept their mail, often with a backup. Availability problems in email are frequently self-inflicted, for example a mistyped MX record, a full mailbox, an SPF record that exceeds its DNS lookup limit, or overly aggressive filtering that silently quarantines legitimate mail.' },
+      ],
+    },
+    {
+      id: 'advanced-crypto',
+      title: 'Going deeper: hashes, MACs and signatures',
+      level: 'advanced',
+      blocks: [
+        { type: 'paragraph', text: 'Integrity mechanisms differ in what they prove:' },
+        { type: 'table', caption: 'Integrity mechanisms compared', headers: ['Mechanism', 'Needs a key?', 'Proves data unchanged?', 'Proves who produced it?'], rows: [
+          ['Hash (e.g. SHA-256)', 'No', 'Only if the hash itself is obtained from a trusted source', 'No'],
+          ['Message authentication code (e.g. HMAC)', 'Yes, a shared secret', 'Yes, to anyone holding the key', 'Only that a key holder produced it; anyone with the shared key could have'],
+          ['Digital signature (e.g. RSA, Ed25519)', 'Private key to sign, public key to verify', 'Yes', 'Yes, the holder of the private key (non-repudiation depends on key protection)'],
+        ] },
+        { type: 'paragraph', text: 'DKIM uses digital signatures. The signer keeps a private key; the matching public key is published in DNS under a *selector* such as `mail2026._domainkey.northwind-bank.example`. RFC 8301 requires signers to use RSA keys of at least 1024 bits (recommending at least 2048) and verifiers to handle keys from 1024 to 4096 bits; it also states that the `rsa-sha1` algorithm must not be used for signing or verifying. RFC 8463 added the Ed25519 algorithm. Path C covers DKIM verification in detail.' },
+        { type: 'callout', tone: 'standard', title: 'Precision about what a pass means', text: 'A DKIM “pass” establishes that a domain (the `d=` value) signed the listed fields and body and that they are unchanged. Whether that domain is the one you expected, and whether the content is trustworthy, are separate questions.' },
+      ],
+    },
+  ],
+  keyTerms: [
+    { term: 'Confidentiality', definition: 'Ensuring information is disclosed only to authorised people, processes or systems.' },
+    { term: 'Integrity', definition: 'Protecting information and systems against improper modification or destruction, including assuring authenticity.' },
+    { term: 'Availability', definition: 'Ensuring timely and reliable access to and use of information and systems by authorised users.' },
+    { term: 'Authenticity', definition: 'The property of being genuine and verifiable, such as a message truly originating from its claimed source.' },
+    { term: 'Non-repudiation', definition: 'Assurance that a party cannot credibly deny an action, usually supported by digital signatures and trustworthy records.' },
+    { term: 'Least privilege', definition: 'Giving each user or process only the access needed to perform its function.' },
+    { term: 'Transport Layer Security (TLS)', definition: 'A protocol that encrypts and authenticates a connection between two endpoints; in email it protects individual hops.', glossaryId: 'tls' },
+    { term: 'DKIM', definition: 'DomainKeys Identified Mail: a domain-level digital signature over selected email header fields and the body.', glossaryId: 'dkim' },
+    { term: 'Hash function', definition: 'A function that produces a fixed-length fingerprint of data; any change to the data changes the fingerprint.' },
+  ],
+  misconceptions: [
+    { misconception: 'If email travels over TLS, it is encrypted from sender to recipient.', correction: 'Transport TLS protects each connection between two servers. Each server decrypts the message to process it, and later hops may not use TLS. End-to-end protection requires S/MIME, OpenPGP or a similar scheme.' },
+    { misconception: 'A valid digital signature means the message is safe and honest.', correction: 'A signature proves who signed and that the signed data has not changed. Attackers can sign their own messages with their own domains. Trustworthiness is a separate judgement.' },
+    { misconception: 'Availability is not really a security concern; it is just an IT operations issue.', correction: 'Availability is one of the three core security properties. Ransomware and denial-of-service attacks target it directly, and security controls themselves can harm it if badly designed.' },
+    { misconception: 'Integrity only matters for files and databases, not for business processes.', correction: 'Payment-diversion fraud is an integrity attack on business records: a single altered bank account number can cause major loss without any system being “hacked”.' },
+    { misconception: 'More security always means better security.', correction: 'Controls trade the properties off against each other and against usability. Over-strict filtering or encryption without key recovery can cause serious availability problems.' },
+  ],
+  exercise: {
+    title: 'Classify incidents and controls with the CIA triad',
+    scenario: 'You are helping Contoso, a fictional company, write its first incident report template. The security lead gives you four recent events: (1) a staff member accidentally emailed a customer list to an external address; (2) a phishing message led to a supplier’s bank details being changed in the finance system; (3) a mistyped DNS change meant no inbound email was received for six hours; (4) an attacker gained access to a mailbox and created a hidden rule forwarding all mail externally.',
+    tasks: [
+      'For each event, state which triad properties were affected, with a one-line justification.',
+      'For each event, suggest one control that would have reduced the risk, and name the property it protects.',
+      'Identify one control from your list that could harm a different property if badly implemented.',
+    ],
+    solution: [
+      'Event 1 (customer list mis-sent): confidentiality — personal data disclosed to an unauthorised recipient. Control: data-loss-prevention warning for external recipients plus training (confidentiality).',
+      'Event 2 (bank details changed): integrity — a business record was altered improperly; there may also be a financial loss. Control: mandatory call-back verification using contact details already on file (integrity).',
+      'Event 3 (DNS mistake): availability — legitimate inbound email could not be delivered (senders will usually queue and retry, so some mail may arrive late rather than be lost). Control: change review and monitoring of MX records (availability).',
+      'Event 4 (forwarding rule): confidentiality (mail copied to attacker) and integrity (mailbox configuration altered without authorisation). Control: alerting on new external forwarding rules and multi-factor authentication (confidentiality and integrity).',
+      'Example trade-off: a data-loss-prevention rule that blocks all external email containing customer names would protect confidentiality but harm availability of normal business communication. A sensible design warns or requires justification rather than blocking everything.',
+    ],
+    analyserLink: { label: 'Inspect a DKIM signature', description: 'Open a synthetic message with a DKIM signature and look at which fields are covered.', section: 'authentication', sampleId: 'dkim-verifiable' },
+  },
+  quiz: [
+    {
+      id: 'f2-q1',
+      question: 'An attacker changes the bank account number in a supplier record but does not read or delete anything else. Which property was primarily affected?',
+      options: [
+        { id: 'a', text: 'Confidentiality', correct: false, explanation: 'Nothing was disclosed to an unauthorised party; the problem is that data was altered.' },
+        { id: 'b', text: 'Integrity', correct: true, explanation: 'Correct. Improper modification of information is an integrity breach.' },
+        { id: 'c', text: 'Availability', correct: false, explanation: 'The record is still available; it is just wrong.' },
+        { id: 'd', text: 'Non-repudiation', correct: false, explanation: 'Non-repudiation concerns being unable to deny an action; it is not the property damaged here.' },
+      ],
+    },
+    {
+      id: 'f2-q2',
+      question: 'Two mail servers exchange a message over a STARTTLS-protected connection. What does this protect?',
+      options: [
+        { id: 'a', text: 'The message from the moment it is written until the recipient reads it', correct: false, explanation: 'Transport TLS covers only that connection. Other hops and stored copies are not protected by it.' },
+        { id: 'b', text: 'The confidentiality and integrity of that particular connection between the two servers', correct: true, explanation: 'Correct. TLS protects one hop; each server decrypts the message to process it.' },
+        { id: 'c', text: 'The identity of the person shown in the From line', correct: false, explanation: 'TLS authenticates (at most) the server endpoint, not the author named in the From header.' },
+        { id: 'd', text: 'The message against being forwarded later', correct: false, explanation: 'TLS has no control over what the recipient or later servers do with the message.' },
+      ],
+    },
+    {
+      id: 'f2-q3',
+      question: 'A message carries a DKIM signature that verifies successfully for d=fabrikam-billing.example. What can you conclude?',
+      options: [
+        { id: 'a', text: 'The message genuinely comes from the real supplier Fabrikam', correct: false, explanation: 'You only know that fabrikam-billing.example signed it. Whether that domain belongs to the real supplier is a separate question.' },
+        { id: 'b', text: 'The signed fields and body have not changed since that domain signed them', correct: true, explanation: 'Correct. DKIM proves integrity of the signed parts and that the signing domain took responsibility.' },
+        { id: 'c', text: 'The message content is safe to act on', correct: false, explanation: 'DKIM says nothing about honesty or safety; attackers can sign their own messages.' },
+        { id: 'd', text: 'The message was encrypted end to end', correct: false, explanation: 'DKIM is a signature, not encryption. It does not provide confidentiality.' },
+      ],
+    },
+    {
+      id: 'f2-q4',
+      question: 'Which control primarily supports availability?',
+      options: [
+        { id: 'a', text: 'Tested backups stored separately from production systems', correct: true, explanation: 'Correct. Backups allow service and data to be restored after failure or ransomware.' },
+        { id: 'b', text: 'Encrypting a laptop’s disk', correct: false, explanation: 'Disk encryption protects confidentiality if the device is lost; it does not help keep data available.' },
+        { id: 'c', text: 'Hashing a downloaded file and comparing it to a published value', correct: false, explanation: 'This checks integrity of the file.' },
+        { id: 'd', text: 'Applying least privilege to file shares', correct: false, explanation: 'Least privilege mainly supports confidentiality and integrity by limiting who can read or change data.' },
+      ],
+    },
+    {
+      id: 'f2-q5',
+      question: 'Which statement best describes the relationship between the three triad properties?',
+      options: [
+        { id: 'a', text: 'Improving one property always improves the others', correct: false, explanation: 'Controls often trade properties off; for example, strong encryption without key recovery can harm availability.' },
+        { id: 'b', text: 'They are independent and never affect each other', correct: false, explanation: 'They interact frequently; replicating data for availability creates more copies to keep confidential.' },
+        { id: 'c', text: 'They can conflict, so controls must be chosen to balance them for each asset', correct: true, explanation: 'Correct. Good design weighs which property matters most for a given asset.' },
+      ],
+    },
+    {
+      id: 'f2-q6',
+      question: 'Which mechanism can provide non-repudiation, assuming keys are well protected?',
+      options: [
+        { id: 'a', text: 'A plain SHA-256 hash', correct: false, explanation: 'A hash needs no key, so anyone can compute it; it cannot show who produced the data.' },
+        { id: 'b', text: 'An HMAC using a shared secret', correct: false, explanation: 'Anyone holding the shared secret could have produced the MAC, so a specific party cannot be singled out.' },
+        { id: 'c', text: 'A digital signature made with a private key', correct: true, explanation: 'Correct. Only the private-key holder can produce the signature, so the signer cannot easily deny it (if the key was not compromised).' },
+        { id: 'd', text: 'Transport TLS between two servers', correct: false, explanation: 'TLS protects a live connection; it does not produce a lasting, verifiable proof about a message’s author.' },
+      ],
+    },
+  ],
+  summaryPoints: [
+    'Confidentiality: only authorised parties can see information.',
+    'Integrity: information and systems are protected from improper change, and changes can be detected.',
+    'Availability: authorised users can use systems and information when needed.',
+    'Controls often trade these properties off; choose them according to what matters most for each asset.',
+    'Authenticity, non-repudiation and accountability extend the triad and are supported by signatures and logging.',
+    'In email, TLS protects individual hops, and DKIM proves integrity of signed parts — neither proves a message is honest.',
+  ],
+  references: [
+    { title: 'Glossary: confidentiality', url: 'https://csrc.nist.gov/glossary/term/confidentiality', publisher: 'NIST Computer Security Resource Center' },
+    { title: 'Glossary: integrity', url: 'https://csrc.nist.gov/glossary/term/integrity', publisher: 'NIST Computer Security Resource Center' },
+    { title: 'Glossary: availability', url: 'https://csrc.nist.gov/glossary/term/availability', publisher: 'NIST Computer Security Resource Center' },
+    { title: 'FIPS 199: Standards for Security Categorization of Federal Information and Information Systems', url: 'https://csrc.nist.gov/pubs/fips/199/final', publisher: 'NIST' },
+    { title: 'SP 800-12 Rev. 1: An Introduction to Information Security', url: 'https://csrc.nist.gov/pubs/sp/800/12/r1/final', publisher: 'NIST' },
+    { title: 'RFC 8301: Cryptographic Algorithm and Key Usage Update to DKIM', url: 'https://www.rfc-editor.org/rfc/rfc8301.html', publisher: 'RFC Editor' },
+  ],
+  analyserLinks: [
+    { label: 'Examine DKIM integrity protection', description: 'See which header fields a DKIM signature covers in a synthetic sample.', section: 'authentication', sampleId: 'dkim-verifiable' },
+    { label: 'See a DKIM failure', description: 'A synthetic message whose DKIM signature does not verify — an integrity signal worth investigating.', section: 'authentication', sampleId: 'dkim-fail' },
+  ],
+}
+
+export default chapter

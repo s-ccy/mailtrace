@@ -1,0 +1,287 @@
+import type { Chapter } from '../../types'
+
+const chapter: Chapter = {
+  id: 'foundations-ch07',
+  pathId: 'foundations',
+  number: 7,
+  title: 'Introduction to SMTP',
+  summary: 'How the Simple Mail Transfer Protocol moves email between servers: the session, commands and reply codes, the envelope versus the message header, trace headers, bounces, extensions and SMTP’s security gaps.',
+  audience: 'Beginners and aspiring cybersecurity learners who understand TCP, ports, DNS and TLS (Chapters 3–6).',
+  difficulty: 'intermediate',
+  estimatedMinutes: 30,
+  introduction: [
+    'The **Simple Mail Transfer Protocol (SMTP)** is the protocol that carries email across the internet. Its first specification, RFC 821, was published in 1982; the current specification is **RFC 5321**. Remarkably, a mail server today still speaks a recognisable descendant of that original protocol.',
+    'SMTP’s longevity is a testament to its simplicity — but its age shows in security. It was designed when the internet was a small community and it includes no built-in way to prove who a message is from. Most of the email authentication technology you will study later exists to patch that gap.',
+    'This chapter walks through an SMTP session step by step. Its most important lesson is the distinction between the **envelope** (the addressing information SMTP uses to deliver the message) and the **message header** (the `From`, `To` and `Subject` that people see). Understanding that difference is the single biggest step towards understanding email spoofing.',
+  ],
+  objectives: [
+    'Describe the roles of SMTP clients, servers and relays and how a sender finds the receiving server.',
+    'Walk through an SMTP transaction: greeting, EHLO, MAIL FROM, RCPT TO, DATA and QUIT.',
+    'Interpret SMTP reply codes and distinguish temporary from permanent failures.',
+    'Explain the difference between the envelope and the message header and why they can differ legitimately.',
+    'Explain how Received and Return-Path headers are added, and how bounces are addressed.',
+    'Explain why SMTP alone does not authenticate senders and which mechanisms address this.',
+  ],
+  prerequisites: [
+    'Chapter 5: DNS Fundamentals (MX records).',
+    'Chapter 6: TCP/IP and Application Protocols (TCP, ports, STARTTLS).',
+  ],
+  sections: [
+    {
+      id: 'smtp-model',
+      title: 'The SMTP model',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'SMTP is a **client–server** protocol. The system that opens the connection and sends mail is the **SMTP client**; the system that accepts it is the **SMTP server**. A mail server that accepts a message and then passes it on to another server acts as a server on one side and a client on the other — this is **relaying**. A message may pass through several relays on its way to the recipient’s mailbox.' },
+        { type: 'paragraph', text: 'To deliver a message to `finance@contoso.example`, a sending server takes the domain part (`contoso.example`), looks up its **MX records** in DNS, sorts them by preference, resolves the chosen host name to an IP address, and opens a TCP connection to port 25. If no MX record exists, the domain’s own address record is used as an implicit MX. If the domain publishes a null MX, the sender knows the domain accepts no mail.' },
+        { type: 'paragraph', text: 'SMTP is a **store-and-forward** protocol. Each server takes responsibility for the message once it has accepted it, and if it cannot deliver it onwards straight away it queues it and retries. RFC 5321 suggests retry intervals of at least 30 minutes and a give-up time of generally at least four to five days, which is why a temporary problem at the recipient’s end usually leads to delay rather than loss.' },
+      ],
+    },
+    {
+      id: 'smtp-session',
+      title: 'An SMTP session, step by step',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'SMTP is a text protocol: the client sends commands as lines of text and the server answers each with a three-digit reply code and explanatory text. Below is a complete (synthetic) session between Fabrikam’s outbound server and Contoso’s inbound server. Lines starting `S:` come from the server, `C:` from the client.' },
+        { type: 'example', title: 'A complete SMTP session (synthetic)', text: 'Note the two separate sets of addresses: the envelope addresses in `MAIL FROM` and `RCPT TO`, and the header addresses inside the DATA section. The session would normally be upgraded with STARTTLS after the first EHLO; that step is omitted here for readability.', code: 'S: 220 mx1.contoso.example ESMTP ready\nC: EHLO mail.fabrikam.example\nS: 250-mx1.contoso.example Hello mail.fabrikam.example [198.51.100.25]\nS: 250-SIZE 52428800\nS: 250-8BITMIME\nS: 250-STARTTLS\nS: 250 SMTPUTF8\nC: MAIL FROM:<bounces+4471@mailer.fabrikam.example>\nS: 250 2.1.0 Sender OK\nC: RCPT TO:<finance@contoso.example>\nS: 250 2.1.5 Recipient OK\nC: DATA\nS: 354 Start mail input; end with <CRLF>.<CRLF>\nC: From: "Fabrikam Accounts" <accounts@fabrikam.example>\nC: To: Contoso Finance <finance@contoso.example>\nC: Subject: Invoice 4471\nC: Date: Mon, 14 Dec 2026 09:30:05 +0000\nC: Message-ID: <20261214093005.4471@fabrikam.example>\nC:\nC: Please find invoice 4471 attached.\nC: .\nS: 250 2.0.0 Ok: queued as 7F2A1C0042\nC: QUIT\nS: 221 2.0.0 Bye' },
+        { type: 'diagram', title: 'The SMTP mail transaction', description: 'The commands a client sends to transfer one message, and what each establishes.', steps: [
+          { label: 'Connect and greeting (220)', detail: 'TCP connection to port 25; the server announces itself.' },
+          { label: 'EHLO (or HELO)', detail: 'The client names itself and the server lists supported extensions. The name is a claim, not verified by SMTP.' },
+          { label: 'STARTTLS (optional)', detail: 'The connection is upgraded to TLS and the client sends EHLO again.' },
+          { label: 'MAIL FROM', detail: 'Sets the envelope reverse-path: where bounces should go. May be empty (<>) for bounces themselves.' },
+          { label: 'RCPT TO (one or more)', detail: 'Sets each envelope recipient. The server can accept or reject each individually.' },
+          { label: 'DATA', detail: 'The server replies 354; the client sends the header and body, ending with a line containing a single dot.' },
+          { label: 'Accepted (250) and QUIT', detail: 'The server takes responsibility for the message, adds trace information and queues it for onward delivery.' },
+        ] },
+        { type: 'callout', tone: 'info', title: 'Dot-stuffing', text: 'Because a line with a single `.` ends the message, any line in the content that begins with a dot has an extra dot added by the client and removed by the server. This is called dot-stuffing. RFC 5321 also limits text lines to 1,000 characters including the line ending.' },
+      ],
+    },
+    {
+      id: 'helo-ehlo',
+      title: 'HELO and EHLO: the sending server introduces itself',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'When two mail servers connect, the sending side introduces itself using **HELO** or **EHLO**. Think of it as a visitor saying a name at a reception desk: the name helps the conversation, but the visitor supplied it and the name alone does not establish identity. EHLO is the extended form; the receiving server can respond with the extensions it supports.' },
+        { type: 'example', title: 'A fictional server greeting', text: 'The client calls itself mail.sender.example. The receiving server names itself mx.recipient.example and advertises a message size limit and STARTTLS. These are illustrative names and addresses.', code: 'S: 220 mx.recipient.example ESMTP ready\nC: EHLO mail.sender.example\nS: 250-mx.recipient.example Hello\nS: 250-SIZE 52428800\nS: 250 STARTTLS' },
+        { type: 'paragraph', text: 'The client’s greeting may appear in a Received header, sometimes alongside an IP address observed by the receiving server and a reverse-DNS name. These are different pieces of evidence: the greeting is a client claim, while the connecting IP is an observation only if the server that recorded it is trusted. Names may differ for ordinary operational reasons.' },
+        { type: 'paragraph', text: 'A receiver can use the EHLO identity in an SPF check; it is distinct from the MAIL FROM identity and the visible From address. For DMARC, SPF alignment uses the MAIL FROM domain, not a standalone HELO check. For a null MAIL FROM, SPF defines a substitute identity based on the HELO name; check the actual reported or verified inputs rather than assuming they match.' },
+        { type: 'callout', tone: 'info', text: 'After a successful STARTTLS upgrade, the client sends EHLO again so both sides can establish the extensions available on the protected connection. A greeting name is not a cryptographic proof of the sender’s identity.' },
+      ],
+    },
+    {
+      id: 'reply-codes',
+      title: 'Reply codes',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'The first digit of an SMTP reply code tells the client what to do next. Many servers also include an **enhanced status code** (RFC 3463) such as `5.1.1`, giving a more precise reason.' },
+        { type: 'table', caption: 'SMTP reply code classes', headers: ['First digit', 'Meaning', 'Examples'], rows: [
+          ['2', 'Positive completion: the command succeeded', '`220` service ready; `250` OK; `221` closing'],
+          ['3', 'Positive intermediate: send more information', '`354` start mail input'],
+          ['4', 'Transient negative: temporary failure, try again later', '`421` service not available; `450` mailbox unavailable (e.g. greylisting); `452` insufficient storage'],
+          ['5', 'Permanent negative: do not retry this as it is', '`550` mailbox unavailable or rejected by policy; `554` transaction failed'],
+        ] },
+        { type: 'paragraph', text: 'Security controls often show up as reply codes. A receiving server that rejects a message because it fails a strict DMARC policy, comes from a listed IP address or contains malware will typically reply with a `5xx` code during the session. **Greylisting** deliberately returns a `4xx` code to unknown senders on first contact, relying on legitimate servers to retry.' },
+      ],
+    },
+    {
+      id: 'envelope-vs-header',
+      title: 'Envelope versus header: the key idea',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'Think of a paper letter. The **envelope** carries the address the postal service actually uses and a return address for undeliverable mail. The **letter inside** has its own letterhead, salutation and signature. Normally they agree, but they do not have to, and the postal service only reads the envelope.' },
+        { type: 'table', caption: 'Envelope and header fields compared', headers: ['Purpose', 'Envelope (SMTP, RFC 5321)', 'Header (message, RFC 5322)'], rows: [
+          ['Who it is from', '`MAIL FROM` (reverse-path, also called envelope sender or bounce address)', '`From:` (the author shown to the user); optionally `Sender:`'],
+          ['Who receives it', '`RCPT TO` (one per recipient, actually used for delivery)', '`To:`, `Cc:` (display only); `Bcc:` is normally removed'],
+          ['Where replies go', '—', '`Reply-To:` if present, otherwise `From:`'],
+          ['Where bounces go', '`MAIL FROM` address', '— (recorded at delivery as `Return-Path:`)'],
+        ] },
+        { type: 'paragraph', text: 'There are many **legitimate** reasons for differences. A newsletter platform uses its own bounce-handling address in `MAIL FROM` while `From:` shows the brand. A mailing list re-sends a message to many subscribers. **Bcc** recipients appear in `RCPT TO` but, by design, not in any visible header. Forwarding services change the envelope but keep the original header.' },
+        { type: 'paragraph', text: 'The same flexibility is what makes **spoofing** possible: SMTP lets the client put any address in `MAIL FROM` and any text in the `From:` header. Nothing in SMTP itself checks either. The recipient’s mail program shows the header `From:`, which is the field people trust most and the one SMTP checks least.' },
+        { type: 'callout', tone: 'warning', title: 'SPF checks the envelope, not the From line', text: 'SPF (RFC 7208) checks whether the connecting IP address is authorised to send for the domain in `MAIL FROM` (or HELO). It does not look at the visible `From:` header. DMARC is the mechanism that connects SPF or DKIM results to the `From:` domain, through alignment.' },
+      ],
+    },
+    {
+      id: 'trace-headers',
+      title: 'Trace headers: Received and Return-Path',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'RFC 5321 requires an SMTP server that accepts a message for delivery or relaying to add **trace information** — a `Received:` header — to the **top** of the message. Each hop therefore adds a header above the previous ones, so reading from the bottom up gives the order of handovers. A typical Received header records the name the client gave in EHLO, the name from reverse DNS and the IP address of the connection, the receiving host, the protocol, an identifier, the envelope recipient and a timestamp.' },
+        { type: 'paragraph', text: 'When a message reaches its final destination, the delivering system adds a **`Return-Path:`** header containing the envelope `MAIL FROM` address. This preserves the envelope sender inside the message after the SMTP session is over.' },
+        { type: 'example', title: 'Trace headers after delivery (synthetic)', text: 'The `Return-Path` shows the envelope sender used in the session above. The `Authentication-Results` header (RFC 8601) records the receiving organisation’s own checks; it is trustworthy only because it was added by Contoso’s infrastructure, and only for that reason. The bottom Received header was written by Fabrikam’s server and is, from Contoso’s perspective, a claim.', code: 'Return-Path: <bounces+4471@mailer.fabrikam.example>\nAuthentication-Results: mx1.contoso.example;\n        spf=pass smtp.mailfrom=mailer.fabrikam.example;\n        dkim=pass header.d=fabrikam.example;\n        dmarc=pass header.from=fabrikam.example\nReceived: from mail.fabrikam.example (mail.fabrikam.example [198.51.100.25])\n        by mx1.contoso.example with ESMTPS id 7F2A1C0042\n        for <finance@contoso.example>; Mon, 14 Dec 2026 09:30:12 +0000\nReceived: from app01.fabrikam.example ([10.20.30.50])\n        by mail.fabrikam.example with ESMTP id 1b2c3d;\n        Mon, 14 Dec 2026 09:30:06 +0000' },
+        { type: 'callout', tone: 'warning', title: 'Received headers are not a complete or guaranteed path', text: 'Not every system adds a Received header (some internal processing leaves none), and a sender can insert fabricated Received headers before sending. Only headers added by infrastructure you trust can be relied on. The Received chain is evidence about handovers, not a complete physical route.' },
+      ],
+    },
+    {
+      id: 'bounces',
+      title: 'Bounces and the null sender',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'If a server accepts a message but later cannot deliver it, it sends a **non-delivery report** (NDR, or bounce) to the envelope reverse-path — the `MAIL FROM` address — not to the header `From:`. To prevent endless loops of bounces about bounces, the NDR itself is sent with an empty reverse-path: `MAIL FROM:<>`, often called the **null sender**.' },
+        { type: 'paragraph', text: 'When attackers forge someone else’s address in `MAIL FROM`, bounces from failed deliveries go to that innocent party. This unwanted flood is called **backscatter**. It is one reason why servers are encouraged to reject unwanted mail during the SMTP session (with a `5xx` code) rather than accepting it and bouncing later.' },
+      ],
+    },
+    {
+      id: 'extensions',
+      title: 'Extended SMTP (ESMTP)',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'When a client greets with `EHLO` instead of the older `HELO`, the server lists the **extensions** it supports. These add capabilities while keeping the core protocol unchanged:' },
+        { type: 'list', items: [
+          '`STARTTLS` (RFC 3207): upgrade the connection to TLS.',
+          '`AUTH` (RFC 4954): client authentication, used on the submission service so that only account holders can send through it.',
+          '`SIZE`: advertise the maximum message size so that oversized messages are refused early.',
+          '`8BITMIME`, `SMTPUTF8` (RFC 6531): carry 8-bit content and internationalised (UTF-8) addresses and headers.',
+          '`PIPELINING`, `CHUNKING`: performance improvements.',
+        ] },
+      ],
+    },
+    {
+      id: 'security-gaps',
+      title: 'Why SMTP needs help with security',
+      level: 'core',
+      blocks: [
+        { type: 'paragraph', text: 'Original SMTP did not authenticate clients, did not encrypt sessions and did not verify any addresses. In the early internet, many servers were **open relays** that would forward mail for anyone; spammers exploited them heavily, and today relaying is restricted to authenticated users or known networks.' },
+        { type: 'table', caption: 'SMTP’s gaps and the mechanisms that address them', headers: ['Gap', 'Mechanism', 'What it actually checks'], rows: [
+          ['Anyone can relay', 'Relay restrictions; SMTP AUTH on submission', 'That the client is a known user or network'],
+          ['Sessions in plain text', 'STARTTLS; MTA-STS; DANE', 'Encryption (and optionally certificate authentication) of each hop'],
+          ['Envelope sender unverified', 'SPF (RFC 7208)', 'That the connecting IP is authorised for the MAIL FROM (or HELO) domain'],
+          ['Content could be altered or forged', 'DKIM (RFC 6376)', 'That a signing domain signed the listed fields and body, unaltered'],
+          ['Visible From unverified', 'DMARC (RFC 9989)', 'That SPF or DKIM passed for a domain aligned with the From domain'],
+        ] },
+        { type: 'paragraph', text: 'Each mechanism answers a narrow question. None of them alone says “this message is safe”, and a criminal using their own properly configured domain can pass all of them. Path C explains each in depth.' },
+      ],
+    },
+    {
+      id: 'advanced-smtp',
+      title: 'Going deeper: source routes, LMTP and timestamps',
+      level: 'advanced',
+      blocks: [
+        { type: 'paragraph', text: '**Source routes**: very old SMTP allowed the client to specify a list of relays in the address (for example `<@relay.example:user@contoso.example>`). RFC 5321 deprecates source routes; servers should ignore the route and deliver to the final address. Seeing one in modern headers is unusual.' },
+        { type: 'paragraph', text: '**LMTP** (Local Mail Transfer Protocol) is a variant of SMTP used inside a mail system to hand messages to the final mailbox store. You may see `with LMTP` in the top Received header of a delivered message; it usually represents an internal delivery step.' },
+        { type: 'paragraph', text: '**Timestamps**: each Received header carries the receiving server’s time, including its time zone offset. Converting all timestamps to UTC and comparing consecutive hops can reveal delays (queuing, greylisting) or inconsistencies — but clocks may be wrong, and forged headers can contain any time the sender likes. Treat timing anomalies below your trust boundary as hints, not proof.' },
+        { type: 'paragraph', text: '**Submission fix-ups**: RFC 6409 allows a submission server to add missing `Date` or `Message-ID` fields and to correct certain problems. That is one reason why the first Received header written by the sender’s provider can be informative: it records the authenticated client connection that originated the message.' },
+      ],
+    },
+  ],
+  keyTerms: [
+    { term: 'SMTP', definition: 'Simple Mail Transfer Protocol (RFC 5321), used to transfer email between servers and for submission from clients.', glossaryId: 'smtp' },
+    { term: 'Envelope sender (MAIL FROM)', definition: 'The reverse-path address given in the SMTP session, used for bounces and checked by SPF.', glossaryId: 'envelope-sender' },
+    { term: 'Header From', definition: 'The author address in the message header, shown to users and protected by DMARC alignment.', glossaryId: 'header-from' },
+    { term: 'HELO/EHLO', definition: 'The SMTP greeting in which the client names itself; EHLO also requests the list of extensions.', glossaryId: 'helo' },
+    { term: 'Reply code', definition: 'A three-digit SMTP response; 2xx success, 3xx intermediate, 4xx temporary failure, 5xx permanent failure.' },
+    { term: 'Received header', definition: 'Trace information prepended by each SMTP server that accepts a message.', glossaryId: 'received-header' },
+    { term: 'Return-Path', definition: 'A header added at final delivery recording the envelope MAIL FROM address.', glossaryId: 'return-path' },
+    { term: 'Null sender', definition: 'An empty reverse-path (MAIL FROM:<>), used for bounces to avoid loops.' },
+    { term: 'Backscatter', definition: 'Bounces sent to an innocent party whose address was forged as the envelope sender.' },
+    { term: 'Open relay', definition: 'A mail server that forwards mail from anyone to anyone, historically abused for spam.' },
+  ],
+  misconceptions: [
+    { misconception: 'The From address in an email is checked by the mail system before delivery.', correction: 'SMTP does not check the header From at all. Only DMARC (when the domain publishes it and the receiver enforces it) connects authentication results to the From domain.' },
+    { misconception: 'A difference between MAIL FROM (Return-Path) and the From header proves spoofing.', correction: 'Differences are common and legitimate for newsletters, mailing lists, forwarding and bulk senders. It is a fact to note and interpret, not a verdict.' },
+    { misconception: 'Bounces go back to the address in the From line.', correction: 'Bounces go to the envelope reverse-path (MAIL FROM), which is why forged envelope senders cause backscatter to innocent parties.' },
+    { misconception: 'Received headers give the complete, verified route a message took.', correction: 'Some systems add no Received header, and headers added before your trusted infrastructure can be fabricated. They are evidence of handovers, not a guaranteed path.' },
+    { misconception: 'A 4xx reply means the message has been permanently rejected.', correction: '4xx codes are temporary; the client should retry later. Only 5xx replies are permanent failures.' },
+  ],
+  exercise: {
+    title: 'Separate the envelope from the header',
+    scenario: 'You are shown these headers from a delivered (fictional) message that claims to be from Northwind Bank: `Return-Path: <alerts@notify-service.example>`; `From: "Northwind Bank Security" <security@northwind-bank.example>`; `Reply-To: <support-desk@inbox-help.example>`; `To: customer@contoso.example`; `Subject: Unusual sign-in detected`.',
+    tasks: [
+      'Identify the envelope sender and the header From address.',
+      'Explain which of those an SPF check would evaluate.',
+      'Explain where a reply from the recipient would go, and where a bounce would go.',
+      'List two legitimate explanations and one malicious explanation for the differences.',
+      'Explain what additional evidence you would want before reaching a conclusion.',
+    ],
+    solution: [
+      'Envelope sender (from Return-Path): `alerts@notify-service.example`. Header From: `security@northwind-bank.example`.',
+      'SPF evaluates the envelope sender domain, `notify-service.example` (or the HELO name), against the connecting IP address. It says nothing directly about `northwind-bank.example`.',
+      'A reply would go to the Reply-To address, `support-desk@inbox-help.example`. A bounce would go to the envelope sender, `alerts@notify-service.example`.',
+      'Legitimate: the bank uses a third-party notification provider that handles bounces under its own domain; the bank uses a separate helpdesk system for replies. Malicious: an attacker has forged the bank’s address in From while controlling both other domains, so replies and bounces come to them.',
+      'Look at the Authentication-Results header added by your own infrastructure: did DKIM pass for `northwind-bank.example`, and did DMARC pass for the From domain? Check whether `inbox-help.example` has any known relationship with the bank, review the trusted Received header’s connecting IP, and check the links. Then compare with the analyser’s view of the spoofed-bank sample.',
+    ],
+    analyserLink: { label: 'Open the spoofed bank sample', description: 'A synthetic spoofing example; compare envelope, From and Reply-To in the identity section.', section: 'identity', sampleId: 'spoofed-bank' },
+  },
+  quiz: [
+    {
+      id: 'f7-q1',
+      question: 'Which SMTP command sets the address that bounces will be sent to?',
+      options: [
+        { id: 'a', text: 'RCPT TO', correct: false, explanation: 'RCPT TO specifies envelope recipients, not the bounce address.' },
+        { id: 'b', text: 'MAIL FROM', correct: true, explanation: 'Correct. MAIL FROM sets the reverse-path, used for non-delivery reports.' },
+        { id: 'c', text: 'EHLO', correct: false, explanation: 'EHLO names the client and requests extensions.' },
+        { id: 'd', text: 'DATA', correct: false, explanation: 'DATA begins transfer of the message header and body; header fields such as From are inside it, but bounces do not use them.' },
+      ],
+    },
+    {
+      id: 'f7-q2',
+      question: 'A server replies `450 4.2.0 Mailbox temporarily unavailable`. What should the sending server do?',
+      options: [
+        { id: 'a', text: 'Give up immediately and send a bounce', correct: false, explanation: '4xx codes indicate temporary failure; giving up immediately is inappropriate.' },
+        { id: 'b', text: 'Queue the message and retry later', correct: true, explanation: 'Correct. Transient failures should be retried, typically over several days.' },
+        { id: 'c', text: 'Deliver it to the next recipient domain', correct: false, explanation: 'SMTP does not redirect to unrelated domains on failure.' },
+        { id: 'd', text: 'Resend immediately in a loop until accepted', correct: false, explanation: 'Retries should be spaced out; RFC 5321 suggests intervals of at least 30 minutes.' },
+      ],
+    },
+    {
+      id: 'f7-q3',
+      question: 'Which identity does SPF evaluate?',
+      options: [
+        { id: 'a', text: 'The display name in the From header', correct: false, explanation: 'Display names are free text and are not evaluated by SPF.' },
+        { id: 'b', text: 'The domain of the header From address', correct: false, explanation: 'That is what DMARC protects, by requiring alignment with an SPF or DKIM pass.' },
+        { id: 'c', text: 'The domain of the envelope MAIL FROM (or the HELO name)', correct: true, explanation: 'Correct. SPF checks whether the connecting IP is authorised for that domain.' },
+        { id: 'd', text: 'The Reply-To domain', correct: false, explanation: 'Reply-To is not evaluated by SPF, DKIM or DMARC.' },
+      ],
+    },
+    {
+      id: 'f7-q4',
+      question: 'Why are new Received headers added at the top of the message?',
+      options: [
+        { id: 'a', text: 'Because RFC 5321 requires servers to prepend trace information, so the most recent hop is first', correct: true, explanation: 'Correct. Reading bottom to top therefore follows the handovers in order.' },
+        { id: 'b', text: 'Because mail clients sort headers alphabetically', correct: false, explanation: 'Clients do not reorder trace headers alphabetically.' },
+        { id: 'c', text: 'Because the top header is always the original sender', correct: false, explanation: 'The top header is the most recent hop, usually your own server.' },
+      ],
+    },
+    {
+      id: 'f7-q5',
+      question: 'A message has a Bcc recipient. Where does that recipient appear?',
+      options: [
+        { id: 'a', text: 'In the To header', correct: false, explanation: 'Bcc recipients are deliberately not shown in To.' },
+        { id: 'b', text: 'In an RCPT TO command in the SMTP envelope', correct: true, explanation: 'Correct. The envelope determines delivery; the Bcc header is normally removed before sending.' },
+        { id: 'c', text: 'In the Return-Path header', correct: false, explanation: 'Return-Path records the envelope sender, not recipients.' },
+        { id: 'd', text: 'Nowhere — Bcc recipients are not actually sent the message', correct: false, explanation: 'They do receive it, via the envelope recipient list.' },
+      ],
+    },
+    {
+      id: 'f7-q6',
+      question: 'Which statement about the null reverse-path `MAIL FROM:<>` is correct?',
+      options: [
+        { id: 'a', text: 'It indicates a spoofed message and should always be rejected', correct: false, explanation: 'It is the required form for bounces; rejecting it would break delivery notifications.' },
+        { id: 'b', text: 'It is used for bounces so that a failed bounce does not itself generate another bounce', correct: true, explanation: 'Correct. The empty reverse-path prevents bounce loops.' },
+        { id: 'c', text: 'It means the message has no recipients', correct: false, explanation: 'Recipients are specified by RCPT TO and are unaffected.' },
+      ],
+    },
+  ],
+  summaryPoints: [
+    'SMTP (RFC 5321) is a store-and-forward, client–server text protocol; senders find receiving servers via MX records.',
+    'A transaction runs EHLO, (STARTTLS), MAIL FROM, RCPT TO, DATA, and ends with a single dot and QUIT.',
+    'Reply codes: 2xx success, 3xx intermediate, 4xx temporary (retry), 5xx permanent.',
+    'The envelope (MAIL FROM, RCPT TO) and the header (From, To) are separate and can differ for legitimate reasons.',
+    'Each accepting server prepends a Received header; final delivery adds Return-Path with the envelope sender.',
+    'SMTP alone verifies nothing about senders; SPF, DKIM and DMARC each check a narrow, specific thing.',
+  ],
+  references: [
+    { title: 'RFC 5321: Simple Mail Transfer Protocol', url: 'https://www.rfc-editor.org/rfc/rfc5321.html', publisher: 'RFC Editor' },
+    { title: 'RFC 5322: Internet Message Format', url: 'https://www.rfc-editor.org/rfc/rfc5322.html', publisher: 'RFC Editor' },
+    { title: 'RFC 3463: Enhanced Mail System Status Codes', url: 'https://www.rfc-editor.org/rfc/rfc3463.html', publisher: 'RFC Editor' },
+    { title: 'RFC 6409: Message Submission for Mail', url: 'https://www.rfc-editor.org/rfc/rfc6409.html', publisher: 'RFC Editor' },
+    { title: 'RFC 7208: Sender Policy Framework (SPF)', url: 'https://www.rfc-editor.org/rfc/rfc7208.html', publisher: 'RFC Editor' },
+    { title: 'RFC 8601: Message Header Field for Indicating Message Authentication Status', url: 'https://www.rfc-editor.org/rfc/rfc8601.html', publisher: 'RFC Editor' },
+  ],
+  analyserLinks: [
+    { label: 'Compare envelope and header identities', description: 'See Return-Path, From and Reply-To side by side.', section: 'identity', sampleId: 'suspicious-return-path' },
+    { label: 'Follow the Received chain', description: 'Reconstruct SMTP handovers from trace headers in a synthetic message.', section: 'routing', sampleId: 'multi-hop-routing' },
+    { label: 'Investigate a spoofed sender', description: 'A synthetic message with a forged header From.', section: 'authentication', sampleId: 'spoofed-bank' },
+  ],
+}
+
+export default chapter

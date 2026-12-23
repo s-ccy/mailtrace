@@ -1,0 +1,137 @@
+import { DKIM_SAMPLE_MESSAGE } from '../../core/dns/sampleRecords'
+import type { SampleEmail } from '../types'
+import { ADDITIONAL_SAMPLES } from './additional'
+
+export const SAMPLES: SampleEmail[] = [
+  {
+    id: 'reply-to-mismatch',
+    name: 'Invoice with a different Reply-To',
+    description: 'A fictional invoice notification with a reply address on a different domain.',
+    difficulty: 'beginner',
+    category: 'suspicious',
+    fictional: true,
+    headersOnly: false,
+    raw: [
+      'Received: from relay.example.net (relay.example.net [192.0.2.10])',
+      ' by mx.example.org with ESMTPS; Tue, 8 Sep 2026 10:02:00 +0000',
+      'Authentication-Results: mx.example.org; spf=pass smtp.mailfrom=example.net;',
+      ' dkim=none; dmarc=fail header.from=example.org',
+      'From: Accounts Desk <accounts@example.org>',
+      'Reply-To: support@example.net',
+      'To: Analyst <analyst@example.org>',
+      'Date: Tue, 8 Sep 2026 10:00:00 +0000',
+      'Subject: Example invoice notification',
+      'Message-ID: <training-1@example.org>',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'Please confirm this invoice through your usual supplier contact.',
+    ].join('\r\n'),
+    expected: {
+      reportedAuth: { spf: 'pass', dkim: 'none', dmarc: 'fail' },
+      hopCount: 1,
+      findings: ['identity.reply-to-mismatch', 'auth.dmarc-fail'],
+      absentFindings: [],
+      assessments: ['some-indicators', 'suspicious', 'highly-suspicious'],
+    },
+    explanation: [
+      'Reply-To points to a different domain from the visible sender.',
+      'Authentication results are claims from the receiving server, not independent proof.',
+      'Confirm unexpected payment requests using a known contact.',
+    ],
+  },
+  {
+    id: 'legitimate-corporate',
+    name: 'Routine company message',
+    description: 'A fictional company message with matching sender and reply domains.',
+    difficulty: 'beginner',
+    category: 'legitimate',
+    fictional: true,
+    headersOnly: false,
+    raw: [
+      'Received: from mail.example.com (mail.example.com [192.0.2.20])',
+      ' by mx.example.org with ESMTPS; Tue, 8 Sep 2026 11:02:00 +0000',
+      'Authentication-Results: mx.example.org; spf=pass smtp.mailfrom=example.com;',
+      ' dkim=pass header.d=example.com; dmarc=pass header.from=example.com',
+      'From: Alice <alice@example.com>',
+      'Reply-To: alice@example.com',
+      'To: Bob <bob@example.org>',
+      'Date: Tue, 8 Sep 2026 11:00:00 +0000',
+      'Subject: Meeting notes',
+      'Message-ID: <meeting@example.com>',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'Here are the notes from our meeting.',
+    ].join('\r\n'),
+    expected: {
+      reportedAuth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+      hopCount: 1,
+      findings: [],
+      absentFindings: ['identity.reply-to-mismatch', 'auth.dmarc-fail'],
+      assessments: ['insufficient-evidence', 'no-significant-indicators', 'some-indicators'],
+    },
+    explanation: [
+      'The visible sender and Reply-To domains match.',
+      'Reported authentication passes do not prove that the message is safe.',
+    ],
+  },
+  {
+    id: 'spoofed-bank',
+    name: 'Suspected bank impersonation',
+    description: 'A fictional bank message with reported authentication failure and a different reply domain.',
+    difficulty: 'intermediate',
+    category: 'spoofing',
+    fictional: true,
+    headersOnly: false,
+    raw: [
+      'Received: from mail.example.net (mail.example.net [198.51.100.20])',
+      ' by mx.example.org with ESMTPS; Tue, 8 Sep 2026 12:02:00 +0000',
+      'Authentication-Results: mx.example.org; spf=fail smtp.mailfrom=example.net;',
+      ' dkim=none; dmarc=fail header.from=example.com',
+      'From: Fictional Bank <security@example.com>',
+      'Reply-To: help@example.net',
+      'To: Analyst <analyst@example.org>',
+      'Date: Tue, 8 Sep 2026 12:00:00 +0000',
+      'Subject: Review your account',
+      'Message-ID: <bank-example@example.net>',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'Please contact your bank using its established contact details.',
+    ].join('\r\n'),
+    expected: {
+      reportedAuth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+      hopCount: 1,
+      findings: ['identity.reply-to-mismatch', 'auth.dmarc-fail'],
+      absentFindings: [],
+      assessments: ['some-indicators', 'suspicious', 'highly-suspicious'],
+    },
+    explanation: [
+      'The reported SPF and DMARC failures need to be considered in context.',
+      'Replies go to a different domain from the visible sender.',
+    ],
+  },
+  {
+    id: 'dkim-verifiable',
+    name: 'Signed demonstration message',
+    description: 'A fictional signed message that can be checked using the offline demonstration resolver.',
+    difficulty: 'intermediate',
+    category: 'legitimate',
+    fictional: true,
+    headersOnly: false,
+    raw: DKIM_SAMPLE_MESSAGE,
+    expected: {
+      findings: [],
+      absentFindings: [],
+      assessments: ['insufficient-evidence', 'no-significant-indicators', 'some-indicators'],
+    },
+    explanation: [
+      'The demonstration resolver supplies the public key for this synthetic message.',
+      'A valid signature does not establish that the message content is safe.',
+    ],
+  },
+  ...ADDITIONAL_SAMPLES,
+]
+
+export function getSample(id: string): SampleEmail | undefined {
+  const sampleId = id === 'invoice' ? 'reply-to-mismatch' : id
+  return SAMPLES.find(sample => sample.id === sampleId)
+}

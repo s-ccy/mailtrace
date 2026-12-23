@@ -1,0 +1,83 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// Defaults are kept in sync with package.json by `npm run version:sync` (scripts/sync-version.mjs).
+// CI may override them with MAILTRACE_VERSION_NAME / MAILTRACE_VERSION_CODE.
+def mailtraceVersionName = System.getenv('MAILTRACE_VERSION_NAME') ?: '1.0.0'
+def mailtraceVersionCode = (System.getenv('MAILTRACE_VERSION_CODE') ?: '10000') as Integer
+
+// Release signing is configured only when every keystore variable is present, so keys and
+// passwords never need to live in the repository. Without them, assembleRelease yields an
+// unsigned APK (app-release-unsigned.apk).
+def releaseKeystorePath = System.getenv('MAILTRACE_KEYSTORE_PATH')
+def releaseKeystorePassword = System.getenv('MAILTRACE_KEYSTORE_PASSWORD')
+def releaseKeyAlias = System.getenv('MAILTRACE_KEY_ALIAS')
+def releaseKeyPassword = System.getenv('MAILTRACE_KEY_PASSWORD')
+def hasReleaseSigning = [releaseKeystorePath, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword].every { it?.trim() }
+if (hasReleaseSigning && !file(releaseKeystorePath).isFile()) {
+    throw new GradleException("MAILTRACE_KEYSTORE_PATH does not point to a readable keystore file.")
+}
+
+android {
+    namespace = "org.mailtrace.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    if (hasReleaseSigning) {
+        signingConfigs {
+            release {
+                storeFile file(releaseKeystorePath)
+                storePassword releaseKeystorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+    defaultConfig {
+        applicationId "org.mailtrace.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode mailtraceVersionCode
+        versionName mailtraceVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
